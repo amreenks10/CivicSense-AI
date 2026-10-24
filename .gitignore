@@ -1,0 +1,59 @@
+# =============================================
+# Civic Sense AI — .gitignore
+# =============================================
+
+# ---- Environment / Secrets ----
+.env
+*.env
+!.env.example
+
+# ---- Node.js ----
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+build/
+.vite/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.pyo
+venv/
+env/
+.venv/
+*.egg-info/
+dist/
+.eggs/
+
+# ---- YOLOv8 Model Weights (large binary files) ----
+# These are auto-downloaded on first run by ultralytics
+*.pt
+*.onnx
+*.torchscript
+runs/
+
+# ---- Uploaded Images (user complaint photos) ----
+server/uploads/*
+!server/uploads/.gitkeep
+
+# ---- OS Files ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- IDE ----
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ---- Logs ----
+*.log
+logs/
+
+# ---- MongoDB Local Data ----
+data/db/
