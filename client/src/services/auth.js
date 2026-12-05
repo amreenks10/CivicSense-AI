@@ -58,14 +58,24 @@ const post = async (path, body) => {
   try {
     return (await axios.post(`/api${path}`, body, { timeout: 6000 })).data;
   } catch (e) {
-    if (e.response) throw e;
+    if (!backendUnreachable(e)) throw e;
     return (await axios.post(`http://localhost:5001/api${path}`, body, { timeout: 6000 })).data;
   }
 };
 
+/**
+ * True when the backend never answered: no connection at all, or the dev server's proxy
+ * replying with an empty 5xx because nothing is running on port 5001.
+ */
+export const backendUnreachable = (e) =>
+  !e?.response || (e.response.status >= 500 && !e.response.data?.error);
+
 /** Turn an API error into a sentence for the form. */
-export const authErrorMessage = (e) =>
-  e?.response?.data?.error || (e?.response ? 'Something went wrong. Please try again.' : 'Can’t reach the server. Make sure it’s running and try again.');
+export const authErrorMessage = (e) => {
+  if (e?.response?.data?.error) return e.response.data.error;
+  if (backendUnreachable(e)) return 'Can’t reach the Civic Sense server. Start the backend (in the server folder run npm start), then try again.';
+  return 'Something went wrong. Please try again.';
+};
 
 export const signIn = async (email, password) => {
   const data = await post('/auth/login', { email, password });

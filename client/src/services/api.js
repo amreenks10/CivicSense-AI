@@ -8,6 +8,11 @@ const getDemoTickets = () => (demoTickets ||= buildDemoTickets());
 const API_BASE = '/api';
 const DIRECT_BACKEND = 'http://localhost:5001/api';
 
+// No answer from the backend: no connection, or the dev proxy's empty 5xx when port 5001 is down.
+function isOffline(e) {
+  return !e.response || (e.response.status >= 500 && !e.response.data?.error);
+}
+
 export const submitCitizenComplaint = async (formData) => {
   try {
     // 1. Try relative URL via Vite proxy
@@ -17,7 +22,7 @@ export const submitCitizenComplaint = async (formData) => {
     });
     return response.data;
   } catch (err1) {
-    if (err1.response) throw err1; // server answered (e.g. not signed in) — don't simulate
+    if (!isOffline(err1)) throw err1; // server answered (e.g. not signed in) — don't simulate
     console.warn('[API Client] Vite proxy submission failed. Retrying direct backend at http://localhost:5001/api/complaints...');
     
     try {
@@ -205,11 +210,10 @@ const tryBoth = async (fn) => {
   try {
     return await fn(API_BASE);
   } catch (e1) {
-    if (e1.response) throw e1; // server answered (e.g. 404) — don't retry
+    if (!isOffline(e1)) throw e1; // server answered (e.g. 404) — don't retry
     return fn(DIRECT_BACKEND);
   }
 };
-const isOffline = (e) => !e.response;
 
 const toPublic = (t) => ({
   _id: t._id, ticketNumber: t.ticketNumber, title: t.title, city: t.city || '', category: t.primaryCategory,
