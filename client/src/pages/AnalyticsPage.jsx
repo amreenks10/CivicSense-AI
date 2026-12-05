@@ -7,8 +7,8 @@ import { CATEGORIES } from '../constants/categories';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
-const INK = '#a1a1a8';
-const GRID = 'rgba(255,255,255,0.06)';
+const INK = '#4b5a70';
+const GRID = 'rgba(15,27,45,0.07)';
 
 const baseOptions = (horizontal = false) => ({
   responsive: true,
@@ -16,11 +16,11 @@ const baseOptions = (horizontal = false) => ({
   indexAxis: horizontal ? 'y' : 'x',
   plugins: {
     legend: { display: false },
-    tooltip: { backgroundColor: '#1b1c20', borderColor: '#34373d', borderWidth: 1, titleColor: '#ededee', bodyColor: '#a1a1a8', padding: 10, cornerRadius: 6, displayColors: false },
+    tooltip: { backgroundColor: '#0c2340', borderColor: '#0c2340', borderWidth: 1, titleColor: '#ffffff', bodyColor: '#d5deea', padding: 10, cornerRadius: 6, displayColors: false },
   },
   scales: {
-    x: { ticks: { color: INK, font: { family: 'Geist' }, precision: 0 }, grid: { color: horizontal ? GRID : 'transparent' }, border: { color: GRID } },
-    y: { ticks: { color: INK, font: { family: 'Geist' }, precision: 0 }, grid: { color: horizontal ? 'transparent' : GRID }, border: { color: GRID } },
+    x: { ticks: { color: INK, font: { family: 'Inter' }, precision: 0 }, grid: { color: horizontal ? GRID : 'transparent' }, border: { color: GRID } },
+    y: { ticks: { color: INK, font: { family: 'Inter' }, precision: 0 }, grid: { color: horizontal ? 'transparent' : GRID }, border: { color: GRID } },
   },
 });
 
@@ -96,7 +96,7 @@ export default function AnalyticsPage() {
             options={baseOptions(true)}
             data={{
               labels: cats.map(([k]) => catLabel(k)),
-              datasets: [{ data: cats.map(([, v]) => v), backgroundColor: '#c9f26b', borderRadius: 4, barThickness: 18 }],
+              datasets: [{ data: cats.map(([, v]) => v), backgroundColor: '#1450c8', borderRadius: 4, barThickness: 18 }],
             }}
           />
         </ChartCard>
@@ -105,7 +105,7 @@ export default function AnalyticsPage() {
             options={baseOptions()}
             data={{
               labels: puiHistogram.map((h) => h.range.replace(/^[^(]*\(|\)$/g, '')),
-              datasets: [{ data: puiHistogram.map((h) => h.count), backgroundColor: ['#5fd39a', '#8ab4f8', '#f2b45c', '#f2766b'], borderRadius: 4, barThickness: 36 }],
+              datasets: [{ data: puiHistogram.map((h) => h.count), backgroundColor: ['#169a5a', '#2f6fdf', '#e88a00', '#d92d20'], borderRadius: 4, barThickness: 36 }],
             }}
           />
         </ChartCard>
@@ -115,7 +115,7 @@ export default function AnalyticsPage() {
               options={baseOptions(true)}
               data={{
                 labels: byCity.map(([c]) => c),
-                datasets: [{ data: byCity.map(([, n]) => n), backgroundColor: '#8ab4f8', borderRadius: 4, barThickness: 14 }],
+                datasets: [{ data: byCity.map(([, n]) => n), backgroundColor: '#2f6fdf', borderRadius: 4, barThickness: 14 }],
               }}
             />
           ) : (

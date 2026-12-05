@@ -10,9 +10,9 @@ const INDIA_BOUNDS = [[8.0, 68.0], [32.5, 89.5]];
  * Markers are sized/colored by priority; an optional route is drawn as a line.
  */
 const STATUS_STYLE = {
-  unassigned: { label: 'Reported', color: '#f2b45c' },
-  in_progress: { label: 'Crew assigned', color: '#8ab4f8' },
-  resolved: { label: 'Fixed', color: '#5fd39a' },
+  unassigned: { label: 'Reported', color: '#e88a00' },
+  in_progress: { label: 'Crew assigned', color: '#2f6fdf' },
+  resolved: { label: 'Fixed', color: '#169a5a' },
 };
 
 export default function DispatchMap({ tickets = [], selectedId, onSelect, route, height = 560, colorBy = 'priority', me = null }) {
@@ -55,9 +55,9 @@ export default function DispatchMap({ tickets = [], selectedId, onSelect, route,
       const greyOut = colorBy === 'priority' && t.status === 'resolved';
       const marker = L.circleMarker([lat, lng], {
         radius: 7 + Math.min(10, Math.sqrt(t.incidentCount || 1) * 2.2),
-        color: greyOut ? '#6c6d74' : p.color,
+        color: greyOut ? '#9aa5b5' : p.color,
         weight: 2,
-        fillColor: greyOut ? '#6c6d74' : p.color,
+        fillColor: greyOut ? '#9aa5b5' : p.color,
         fillOpacity: greyOut ? 0.2 : 0.35,
       });
       const esc = (x = '') => String(x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -128,7 +128,7 @@ export default function DispatchMap({ tickets = [], selectedId, onSelect, route,
         interactive: false,
       }).addTo(routeLayer.current);
     });
-    L.polyline(line, { color: '#c9f26b', weight: 3, dashArray: '6 8', opacity: 0.9 }).addTo(routeLayer.current);
+    L.polyline(line, { color: '#1450c8', weight: 3, dashArray: '6 8', opacity: 0.9 }).addTo(routeLayer.current);
     if (line.length > 1) m.flyToBounds(L.latLngBounds(line).pad(0.3), { duration: 0.8, maxZoom: 15 });
   }, [route]);
 
@@ -138,11 +138,11 @@ export default function DispatchMap({ tickets = [], selectedId, onSelect, route,
       <div style={{
         position: 'absolute', left: 12, bottom: 12, zIndex: 500, display: 'flex', gap: '0.85rem', flexWrap: 'wrap',
         padding: '0.45rem 0.7rem', borderRadius: 8, fontSize: '0.74rem', color: 'var(--text-muted)',
-        background: 'rgba(13,14,16,0.85)', border: '1px solid var(--border-glass)',
+        background: 'rgba(255,255,255,0.94)', border: '1px solid var(--border-glass)', boxShadow: '0 2px 8px rgba(15,27,45,0.12)',
       }}>
         {(colorBy === 'status'
           ? Object.values(STATUS_STYLE).map((x) => [x.label, x.color])
-          : [['Critical', '#f2766b'], ['High', '#f2b45c'], ['Moderate', '#8ab4f8'], ['Low', '#5fd39a']]
+          : [['Critical', '#d92d20'], ['High', '#e88a00'], ['Moderate', '#2f6fdf'], ['Low', '#169a5a']]
         ).map(([l, c]) => (
           <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: c }} />{l}

@@ -121,7 +121,7 @@ export default function LocationPicker({ value, onChange }) {
             <ul id="place-results" role="listbox" className="fade-in" style={{
               position: 'absolute', zIndex: 40, top: 'calc(100% + 6px)', left: 0, right: 0, listStyle: 'none',
               background: 'var(--bg-elev)', border: '1px solid var(--border-strong)', borderRadius: 8,
-              boxShadow: '0 18px 40px -12px rgba(0,0,0,0.7)', overflow: 'hidden',
+              boxShadow: '0 18px 40px -12px rgba(15,27,45,0.25)', overflow: 'hidden',
             }}>
               {results.map((r, i) => (
                 <li

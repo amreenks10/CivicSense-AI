@@ -57,3 +57,6 @@ logs/
 
 # ---- MongoDB Local Data ----
 data/db/
+
+# ---- Local account store (offline mode) and generated token secret ----
+server/data/

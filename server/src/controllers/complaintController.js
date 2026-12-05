@@ -27,7 +27,10 @@ function getHaversineDistanceMeters([lng1, lat1], [lng2, lat2]) {
  */
 exports.createComplaint = async (req, res) => {
   try {
-    const { title, description, category, longitude, latitude, address, city, reportedBy } = req.body;
+    const { title, description, category, longitude, latitude, address, city } = req.body;
+    // The reporter comes from the signed-in account, never from the form.
+    const reportedBy = req.user.name;
+    const reporterId = req.user.id;
     
     if (!req.file) {
       return res.status(400).json({ error: 'An image submission is required.' });
@@ -106,6 +109,7 @@ exports.createComplaint = async (req, res) => {
         status: 'deduplicated',
         masterTicketId: masterTicket._id,
         reportedBy: reportedBy || 'Anonymous Citizen',
+        reporterId,
         createdAt: new Date()
       };
 
@@ -162,6 +166,7 @@ exports.createComplaint = async (req, res) => {
           status: 'pending',
           masterTicketId: mongoMaster._id,
           reportedBy: reportedBy || 'Anonymous Citizen',
+        reporterId,
           createdAt: new Date()
         });
         await complaintObj.save();
@@ -190,6 +195,7 @@ exports.createComplaint = async (req, res) => {
           status: 'pending',
           masterTicketId: masterTicket._id,
           reportedBy: reportedBy || 'Anonymous Citizen',
+        reporterId,
           createdAt: new Date()
         };
         masterTicket.complaintIds.push(complaintObj._id);
@@ -222,6 +228,48 @@ exports.getAllComplaints = async (req, res) => {
   } catch (err) {
     res.json({ success: true, count: inMemoryComplaints.length, complaints: inMemoryComplaints });
   }
+};
+
+/**
+ * GET /api/my/reports - The signed-in citizen's own reports, with the latest status of each issue
+ */
+exports.getMyReports = async (req, res) => {
+  const uid = req.user.id;
+  let mine = [];
+  try {
+    mine = await Complaint.find({ reporterId: uid }).sort({ createdAt: -1 }).lean();
+  } catch (e) {
+    mine = inMemoryComplaints.filter(c => c.reporterId === uid).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+  const ticketFor = async (id) => {
+    let t = inMemoryMasterTickets.find(x => String(x._id) === String(id));
+    if (!t) { try { t = await MasterTicket.findById(id).lean(); } catch (e) {} }
+    return t;
+  };
+  const reports = await Promise.all(mine.map(async (c) => {
+    const t = await ticketFor(c.masterTicketId);
+    return {
+      id: String(c._id),
+      serverId: String(c._id),
+      ticketNumber: t?.ticketNumber || '—',
+      ticketStatus: t?.status || 'unassigned',
+      category: c.category,
+      description: c.description || '',
+      address: c.location?.address || '',
+      severity: c.aiAnalysis?.vsiScore ?? null,
+      priority: t?.overallPui ?? c.aiAnalysis?.priorityIndex ?? null,
+      authenticity: c.aiAnalysis?.mccvScore ?? null,
+      groupedWith: t?.incidentCount || 1,
+      status: c.status,
+      imageUrl: c.imageUrl,
+      crewName: t?.assignedCrew?.crewName || '',
+      assignedAt: t?.assignedCrew?.assignedAt || null,
+      resolvedAt: t?.resolutionProof?.resolvedAt || null,
+      resolutionNotes: t?.resolutionProof?.notes || '',
+      createdAt: c.createdAt
+    };
+  }));
+  res.json({ success: true, count: reports.length, reports });
 };
 
 // Seed sample data for immediate presentation demo

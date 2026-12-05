@@ -100,6 +100,15 @@ npm run dev
 
 Visit **http://localhost:3000** in your web browser!
 
+### 4. Accounts
+- **Citizens** create a free account from the website (*Sign in → Create a free account*). Signing in is required to send a report; reports are stored on the account and show up in **My reports** on any device.
+- **Municipal staff** sign in through the staff portal (footer link, or `/#staff`). The demo staff account is created on first start:
+  - Email: `staff@civicsense.demo`
+  - Password: `CivicStaff@2026`
+
+  Change these with `STAFF_EMAIL` / `STAFF_PASSWORD` in `server/.env` (see `server/.env.example`).
+- Passwords are hashed with scrypt; logins use signed tokens (JWT, 7-day expiry). Accounts live in MongoDB, or in `server/data/users.json` when MongoDB isn't running.
+
 ---
 
 ## 📡 API Reference
@@ -117,10 +126,17 @@ Visit **http://localhost:3000** in your web browser!
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | API gateway health check |
-| POST | `/api/complaints` | Submit new civic complaint |
-| GET | `/api/complaints` | List all complaints |
+| POST | `/api/auth/register` | Create a citizen account |
+| POST | `/api/auth/login` | Sign in, returns a token |
+| GET | `/api/auth/me` | Current user (token required) |
+| POST | `/api/complaints` | Submit new civic complaint (citizen sign-in required) |
+| GET | `/api/my/reports` | The signed-in citizen's reports |
+| GET | `/api/complaints` | List all complaints (staff only) |
 | GET | `/api/admin/tickets` | Prioritized master ticket queue |
 | GET | `/api/admin/heatmap` | Geospatial severity heatmap data |
+| POST | `/api/admin/assign-crew` | Assign a crew to a ticket (staff only) |
+| POST | `/api/admin/resolve` | Mark a ticket as fixed (staff only) |
+| POST | `/api/admin/optimize-route` | Plan a crew route (staff only) |
 | POST | `/api/admin/deduplicate` | Trigger ST-Dedupe clustering run |
 
 ---

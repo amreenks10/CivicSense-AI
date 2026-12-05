@@ -1,13 +1,21 @@
-import { trackReport } from './api';
+import { trackReport, fetchMyAccountReports } from './api';
+import { getUser, onAuthChange } from './auth';
 
 // Reports submitted from this browser are remembered locally so a citizen can
 // always find them again — even when the backend is offline (simulation mode).
-const STORAGE_KEY = 'civicsense.myReports.v1';
+// Each account gets its own list, so people sharing a browser don't see each other's reports.
+const LEGACY_KEY = 'civicsense.myReports.v1';
 const CHANGE_EVENT = 'civicsense:reports-changed';
+const storageKey = () => {
+  const u = getUser();
+  return u ? `${LEGACY_KEY}.${u.id}` : null;
+};
 
 const read = () => {
+  const key = storageKey();
+  if (!key) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list : [];
   } catch {
@@ -16,8 +24,10 @@ const read = () => {
 };
 
 const write = (list) => {
+  const key = storageKey();
+  if (!key) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    window.localStorage.setItem(key, JSON.stringify(list));
   } catch {
     // Storage full or blocked — keep working without persistence.
   }
@@ -25,6 +35,39 @@ const write = (list) => {
 };
 
 export const getMyReports = () => read();
+
+// Reports saved on this browser before accounts existed are handed to the first account that signs in.
+const adoptLegacyReports = () => {
+  try {
+    const raw = window.localStorage.getItem(LEGACY_KEY);
+    if (!raw || !getUser()) return;
+    const legacy = JSON.parse(raw);
+    window.localStorage.removeItem(LEGACY_KEY);
+    if (Array.isArray(legacy) && legacy.length) {
+      const mine = read();
+      write([...mine, ...legacy.filter((l) => !mine.some((m) => m.id === l.id))]);
+    }
+  } catch { /* ignore */ }
+};
+adoptLegacyReports();
+onAuthChange(() => { adoptLegacyReports(); window.dispatchEvent(new Event(CHANGE_EVENT)); });
+
+/** Pull this account's reports from the server (e.g. ones sent from another device) into the list. */
+export const syncAccountReports = async () => {
+  if (!getUser()) return [];
+  const remote = await fetchMyAccountReports();
+  const local = read();
+  const byServerId = new Map(local.filter((r) => r.serverId).map((r) => [r.serverId, r]));
+  const merged = [...local];
+  remote.forEach((r) => {
+    const existing = byServerId.get(r.serverId);
+    if (existing) Object.assign(existing, { ...r, thumbnail: existing.thumbnail || r.thumbnail, id: existing.id });
+    else merged.push({ ...r, thumbnail: r.imageUrl || null });
+  });
+  merged.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  write(merged);
+  return merged;
+};
 
 export const onMyReportsChange = (handler) => {
   window.addEventListener(CHANGE_EVENT, handler);

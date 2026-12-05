@@ -17,6 +17,7 @@ export const submitCitizenComplaint = async (formData) => {
     });
     return response.data;
   } catch (err1) {
+    if (err1.response) throw err1; // server answered (e.g. not signed in) — don't simulate
     console.warn('[API Client] Vite proxy submission failed. Retrying direct backend at http://localhost:5001/api/complaints...');
     
     try {
@@ -27,6 +28,7 @@ export const submitCitizenComplaint = async (formData) => {
       });
       return response.data;
     } catch (err2) {
+      if (err2.response) throw err2;
       console.warn('[API Client] Backend server unreachable on port 5001. Executing Client High-Availability Simulation fallback.');
 
       // Extract form values for client simulation
@@ -116,10 +118,12 @@ export const assignCrewToTicket = async (ticketId, crewId, crewName) => {
     const response = await axios.post(`${API_BASE}/admin/assign-crew`, { ticketId, crewId, crewName }, { timeout: 3000 });
     return response.data;
   } catch (err1) {
+    if (err1.response) throw err1;
     try {
       const response = await axios.post(`${DIRECT_BACKEND}/admin/assign-crew`, { ticketId, crewId, crewName }, { timeout: 3000 });
       return response.data;
     } catch (err2) {
+      if (err2.response) throw err2;
       const t = getDemoTickets().find((x) => x._id === ticketId);
       if (t) {
         t.status = 'in_progress';
@@ -135,10 +139,12 @@ export const fetchOptimizedRoute = async (selectedTicketIds, startLocation) => {
     const response = await axios.post(`${API_BASE}/admin/optimize-route`, { selectedTicketIds, startLocation }, { timeout: 3000 });
     return response.data;
   } catch (err1) {
+    if (err1.response) throw err1;
     try {
       const response = await axios.post(`${DIRECT_BACKEND}/admin/optimize-route`, { selectedTicketIds, startLocation }, { timeout: 3000 });
       return response.data;
     } catch (err2) {
+      if (err2.response) throw err2;
       return buildOfflineRoute(selectedTicketIds);
     }
   }
@@ -280,3 +286,7 @@ export const resolveTicket = async (ticketId, notes, resolvedBy) => {
     return { success: true };
   }
 };
+
+/** The signed-in citizen's reports, stored on their account (works across devices). */
+export const fetchMyAccountReports = async () =>
+  (await tryBoth((base) => axios.get(`${base}/my/reports`, { timeout: 5000 }))).data.reports || [];

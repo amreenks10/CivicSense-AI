@@ -6,6 +6,8 @@ import DispatchMap from '../components/DispatchMap';
 import RoutePlanner from '../components/RoutePlanner';
 import SeverityBadge from '../components/SeverityBadge';
 import { Modal, Toast } from '../components/ui';
+import AuthForm from '../components/AuthForm';
+import { useUser, signOut } from '../services/auth';
 import { CATEGORIES } from '../constants/categories';
 
 const ALL = 'all';
@@ -31,6 +33,60 @@ const crewsFor = (city) => {
 };
 
 export default function AdminDashboard({ onNavigate = () => {} }) {
+  const user = useUser();
+  if (user?.role === 'staff') return <Dispatch onNavigate={onNavigate} user={user} />;
+  return <StaffSignIn onNavigate={onNavigate} user={user} />;
+}
+
+/** Staff login. Citizen accounts are turned away — staff accounts are issued by the city. */
+function StaffSignIn({ onNavigate, user }) {
+  return (
+    <div className="page">
+      <div className="staff-split fade-in">
+      <div className="photo">
+        <img src="/images/delhi.jpg" alt="" />
+        <div>
+          <p style={{ fontSize: '0.78rem', letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.8, marginBottom: '0.5rem' }}>Municipal operations</p>
+          <p style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.45rem', lineHeight: 1.25 }}>See every citizen report in your city, ranked by urgency.</p>
+        </div>
+      </div>
+      <div className="form">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
+          <ShieldCheck size={20} color="var(--primary)" />
+          <p className="eyebrow">Municipal staff only</p>
+        </div>
+        <h1 className="display" style={{ fontSize: '2.1rem', marginBottom: '0.5rem' }}>Staff portal</h1>
+        {user ? (
+          <>
+            <p style={{ color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+              You’re signed in as <strong style={{ color: 'var(--text-main)' }}>{user.email}</strong>, which is a citizen account.
+              The staff portal is only for municipal employees.
+            </p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button className="btn-primary" onClick={() => onNavigate('myreports')}>Go to my reports</button>
+              <button className="btn-secondary" onClick={signOut}>Sign in with a staff account</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p style={{ color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+              Sign in with the account issued by your municipal office to assign crews and close issues.
+            </p>
+            <AuthForm mode="staff" />
+          </>
+        )}
+        <button className="btn-ghost" style={{ marginTop: '1.25rem', paddingLeft: 0 }} onClick={() => onNavigate('report')}>
+          <ArrowLeft size={15} /> Back to citizen site
+        </button>
+      </div>
+      </div>
+    </div>
+  );
+}
+
+const errorText = (e, fallback) => e?.response?.data?.error || fallback;
+
+function Dispatch({ onNavigate, user }) {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [city, setCity] = useState(ALL);
@@ -104,8 +160,8 @@ export default function AdminDashboard({ onNavigate = () => {} }) {
       setAssigning(null);
       setRoute(null);
       await load();
-    } catch {
-      setToast({ kind: 'error', text: 'Assignment failed. Please try again.' });
+    } catch (e) {
+      setToast({ kind: 'error', text: errorText(e, 'Assignment failed. Please try again.') });
     } finally {
       setBusy(false);
     }
@@ -115,13 +171,13 @@ export default function AdminDashboard({ onNavigate = () => {} }) {
     if (!resolving) return;
     setBusy(true);
     try {
-      await resolveTicket(resolving._id, note.trim(), 'Ward officer');
+      await resolveTicket(resolving._id, note.trim());
       setToast({ kind: 'ok', text: `${resolving.ticketNumber} marked as fixed. The ${resolving.incidentCount} citizens who reported it will see the update.` });
       setResolving(null);
       setNote('');
       await load();
-    } catch {
-      setToast({ kind: 'error', text: 'Could not update the ticket. Please try again.' });
+    } catch (e) {
+      setToast({ kind: 'error', text: errorText(e, 'Could not update the ticket. Please try again.') });
     } finally {
       setBusy(false);
     }
@@ -132,8 +188,8 @@ export default function AdminDashboard({ onNavigate = () => {} }) {
     try {
       setRoute(await fetchOptimizedRoute(ids));
       setSelectedId(null);
-    } catch {
-      setToast({ kind: 'error', text: 'Could not plan a route.' });
+    } catch (e) {
+      setToast({ kind: 'error', text: errorText(e, 'Could not plan a route.') });
     }
   };
 
@@ -145,13 +201,13 @@ export default function AdminDashboard({ onNavigate = () => {} }) {
       <div className="staff-banner">
         <ShieldCheck size={18} color="var(--accent-cyan)" style={{ flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 200 }}>
-          <strong style={{ fontWeight: 600 }}>Staff portal — for municipal employees.</strong>{' '}
+          <strong style={{ fontWeight: 600 }}>Staff portal</strong>{' '}
           <span style={{ color: 'var(--text-muted)' }}>
-            This is where city officers assign crews and close issues. Citizens see the result in “My reports”.
-            (Demo: open to everyone; a real deployment would require a staff login.)
+            Signed in as {user.name} ({user.email}). Crews you assign and issues you close show up in citizens’ “My reports”.
           </span>
         </div>
-        <button className="btn-ghost" onClick={() => onNavigate('report')}><ArrowLeft size={15} /> Back to citizen site</button>
+        <button className="btn-ghost" onClick={() => onNavigate('report')}><ArrowLeft size={15} /> Citizen site</button>
+        <button className="btn-ghost" onClick={signOut}>Sign out</button>
       </div>
 
       {/* Header */}
@@ -194,7 +250,7 @@ export default function AdminDashboard({ onNavigate = () => {} }) {
       <div className="glass-card stat-strip" style={{ marginBottom: '1.5rem' }}>
         {[
           ['Open tickets', stats.open],
-          ['Critical', stats.critical, '#f2766b'],
+          ['Critical', stats.critical, 'var(--accent-rose)'],
           ['Crew on site', stats.progress],
           ['Resolved', stats.resolved],
           ['Citizen reports', stats.reports],

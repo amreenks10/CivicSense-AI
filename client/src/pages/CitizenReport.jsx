@@ -1,14 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Camera, Upload, Check, X, AlertTriangle, ArrowRight, FileText,
+  Camera, Upload, Check, X, AlertTriangle, ArrowRight, FileText, MapPin, ShieldCheck, Sparkles, BellRing, Truck,
 } from 'lucide-react';
 import LocationPicker from '../components/LocationPicker';
 import DetectionOverlay from '../components/DetectionOverlay';
 import SubmitProgress from '../components/SubmitProgress';
 import LiveActivity from '../components/LiveActivity';
 import { CATEGORIES } from '../constants/categories';
-import { submitCitizenComplaint } from '../services/api';
+import { submitCitizenComplaint, fetchMasterTickets } from '../services/api';
 import { saveMyReport, makeThumbnail } from '../services/myReports';
+import { getUser, useUser } from '../services/auth';
 import { GoodPhotoArt, BadPhotoArt } from '../components/GuideArt';
 
 const SAMPLES = [
@@ -24,21 +25,23 @@ const createSampleImage = (label, category) =>
     canvas.width = 600;
     canvas.height = 400;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#1f2126';
+    ctx.fillStyle = '#cfe0ee';
     ctx.fillRect(0, 0, 600, 400);
-    ctx.fillStyle = '#2b2e35';
+    ctx.fillStyle = '#d9d2c3';
     ctx.fillRect(0, 60, 600, 220);
-    ctx.fillStyle = '#3a3d44';
+    ctx.fillStyle = '#a7a39b';
     ctx.fillRect(0, 280, 600, 40);
-    ctx.fillStyle = '#4c7a5a';
+    ctx.fillStyle = '#7d828a';
+    ctx.fillRect(0, 320, 600, 80);
+    ctx.fillStyle = '#2f7d4f';
     ctx.fillRect(250, 150, 110, 140);
-    ctx.fillStyle = '#5d626c';
+    ctx.fillStyle = '#3c4048';
     ctx.beginPath(); ctx.ellipse(220, 285, 60, 34, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#6a707a';
+    ctx.fillStyle = '#555a63';
     ctx.beginPath(); ctx.ellipse(390, 290, 50, 28, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f2b45c';
+    ctx.fillStyle = '#e0a43a';
     ctx.fillRect(285, 120, 26, 36);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = 'rgba(15,27,45,0.75)';
     ctx.font = '600 20px sans-serif';
     ctx.fillText(`Sample · ${label}`, 24, 36);
     canvas.toBlob((blob) => {
@@ -51,15 +54,15 @@ const severityWord = (v) => (v >= 8 ? 'Severe' : v >= 6 ? 'High' : v >= 4 ? 'Mod
 
 const Label = ({ n, children, hint }) => (
   <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '0.55rem' }}>
-    <span style={{ fontWeight: 500, color: 'var(--text-main)' }}>
-      <span className="mono" style={{ color: 'var(--text-dim)', marginRight: '0.5rem', fontSize: '0.8rem' }}>0{n}</span>
+    <span style={{ fontWeight: 600, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+      <span className="step-num">{n}</span>
       {children}
     </span>
     {hint && <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>{hint}</span>}
   </div>
 );
 
-export default function CitizenReport({ onNavigate = () => {} }) {
+export default function CitizenReport({ onNavigate = () => {}, askSignIn = () => {} }) {
   const fileInput = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -96,12 +99,21 @@ export default function CitizenReport({ onNavigate = () => {} }) {
     setError(null);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!place) {
       setError('Please choose a location from the suggestions, or tap “Use my location”.');
       return;
     }
+    // Reports are tied to an account so citizens can follow them from any device.
+    if (!getUser()) {
+      askSignIn({ reason: 'Sign in or create a free account to send your report. Your photo and details stay filled in.', onDone: () => send() });
+      return;
+    }
+    send();
+  };
+
+  const send = async () => {
     setLoading(true);
     setError(null);
 
@@ -125,7 +137,6 @@ export default function CitizenReport({ onNavigate = () => {} }) {
       formData.append('latitude', place.lat);
       formData.append('address', place.label);
       formData.append('city', place.city || '');
-      formData.append('reportedBy', 'Citizen Contributor');
 
       // Keep the progress view up briefly so it doesn't just flash when the server is fast.
       const [data] = await Promise.all([submitCitizenComplaint(formData), new Promise((r) => setTimeout(r, 1200))]);
@@ -135,6 +146,10 @@ export default function CitizenReport({ onNavigate = () => {} }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.error('Submission failed:', err);
+      if (err.response?.status === 401) {
+        askSignIn({ reason: 'Your session has expired. Please sign in again to send your report.', onDone: () => send() });
+        return;
+      }
       setError(err.response?.data?.error || 'We couldn’t send your report. Please check that the server is running and try again.');
     } finally {
       setLoading(false);
@@ -142,17 +157,12 @@ export default function CitizenReport({ onNavigate = () => {} }) {
   };
 
   return (
-    <div className="page">
-      {/* Hero */}
-      <section style={{ marginBottom: '2.75rem', maxWidth: '760px' }}>
-        <p className="eyebrow" style={{ marginBottom: '1rem' }}>Citizen services · Works in every city</p>
-        <h1 className="display" style={{ fontSize: 'clamp(2.4rem, 5.5vw, 3.9rem)', marginBottom: '1rem' }}>
-          Spotted a problem on your street? <em>Report it in a minute.</em>
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem', maxWidth: '600px' }}>
-          Take a photo, tell us where it is, and we’ll make sure the right crew sees it.
-          Reports from the same spot are grouped, so every voice raises the priority.
-        </p>
+    <>
+    <Hero onNavigate={onNavigate} />
+    <div className="page" id="report">
+      <section style={{ marginBottom: '1.75rem', maxWidth: 680 }}>
+        <p className="eyebrow" style={{ marginBottom: '0.6rem' }}>Report an issue</p>
+        <h2 className="display" style={{ fontSize: 'clamp(1.8rem, 3.6vw, 2.4rem)' }}>Four quick steps. No paperwork.</h2>
       </section>
 
       <div className="report-grid">
@@ -175,9 +185,9 @@ export default function CitizenReport({ onNavigate = () => {} }) {
                 onDragLeave={() => setDragging(false)}
                 onDrop={(e) => { e.preventDefault(); setDragging(false); acceptFile(e.dataTransfer.files[0]); }}
                 style={{
-                  border: `1px dashed ${dragging ? 'var(--primary)' : 'var(--border-strong)'}`,
-                  borderRadius: '10px',
-                  background: dragging ? 'rgba(201,242,107,0.04)' : 'var(--bg-inset)',
+                  border: `1.5px dashed ${dragging ? 'var(--primary)' : 'var(--border-strong)'}`,
+                  borderRadius: '12px',
+                  background: dragging ? 'var(--primary-soft)' : 'var(--bg-inset)',
                   cursor: 'pointer',
                   overflow: 'hidden',
                   transition: 'border-color .15s ease, background .15s ease',
@@ -187,13 +197,13 @@ export default function CitizenReport({ onNavigate = () => {} }) {
                 {previewUrl ? (
                   <div style={{ position: 'relative' }}>
                     <img src={previewUrl} alt="Your photo of the issue" style={{ display: 'block', width: '100%', maxHeight: '300px', objectFit: 'cover' }} />
-                    <span className="badge" style={{ position: 'absolute', right: 12, bottom: 12, background: 'rgba(13,14,16,0.85)', color: 'var(--text-main)' }}>
+                    <span className="badge" style={{ position: 'absolute', right: 12, bottom: 12, background: 'rgba(255,255,255,0.95)', color: 'var(--text-main)', boxShadow: '0 2px 8px rgba(15,27,45,0.2)' }}>
                       <Camera size={12} /> Change photo
                     </span>
                   </div>
                 ) : (
                   <div style={{ padding: '2.5rem 1rem', textAlign: 'center' }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 10, margin: '0 auto 0.85rem', display: 'grid', placeItems: 'center', background: 'var(--bg-elev)', border: '1px solid var(--border-glass)' }}>
+                    <div style={{ width: 48, height: 48, borderRadius: 12, margin: '0 auto 0.85rem', display: 'grid', placeItems: 'center', background: 'var(--primary-soft)' }}>
                       <Upload size={20} color="var(--primary)" />
                     </div>
                     <p style={{ fontWeight: 500 }}>Drop a photo here, or <span style={{ color: 'var(--primary)' }}>browse</span></p>
@@ -205,7 +215,7 @@ export default function CitizenReport({ onNavigate = () => {} }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-dim)' }}>No photo handy? Try a sample:</span>
                 {SAMPLES.map((s) => (
-                  <button key={s.label} type="button" className="btn-ghost" style={{ padding: '0.3rem 0.6rem', fontSize: '0.8rem', border: '1px solid var(--border-glass)' }} onClick={() => handleSample(s)}>
+                  <button key={s.label} type="button" className="btn-ghost" style={{ padding: '0.3rem 0.7rem', fontSize: '0.8rem', border: '1px solid var(--border-glass)', background: '#fff', borderRadius: 999 }} onClick={() => handleSample(s)}>
                     {s.label}
                   </button>
                 ))}
@@ -244,7 +254,7 @@ export default function CitizenReport({ onNavigate = () => {} }) {
             </div>
 
             {error && (
-              <div role="alert" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', padding: '0.75rem 0.9rem', borderRadius: 8, marginBottom: '1rem', background: 'rgba(242,118,107,0.08)', border: '1px solid rgba(242,118,107,0.28)', color: '#ffb3ab', fontSize: '0.88rem' }}>
+              <div role="alert" style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', padding: '0.75rem 0.9rem', borderRadius: 8, marginBottom: '1rem', background: 'var(--rose-soft)', border: '1px solid #f6c7c1', color: '#b42318', fontSize: '0.88rem' }}>
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                 {error}
               </div>
@@ -264,20 +274,20 @@ export default function CitizenReport({ onNavigate = () => {} }) {
 
             <div className="guide-shots">
               <figure style={{ margin: 0 }}>
-                <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(95,211,154,0.35)' }}>
+                <div style={{ borderRadius: 10, overflow: 'hidden', boxShadow: '0 0 0 2px var(--accent-emerald)' }}>
                   <GoodPhotoArt />
                 </div>
                 <figcaption style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.5rem', fontSize: '0.84rem' }}>
-                  <span style={{ width: 18, height: 18, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-emerald)' }}><Check size={12} color="#0d0e10" strokeWidth={3} /></span>
+                  <span style={{ width: 18, height: 18, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-emerald)' }}><Check size={12} color="#fff" strokeWidth={3} /></span>
                   Close, clear, daylight
                 </figcaption>
               </figure>
               <figure style={{ margin: 0 }}>
-                <div style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(242,118,107,0.35)' }}>
+                <div style={{ borderRadius: 10, overflow: 'hidden', boxShadow: '0 0 0 2px var(--accent-rose)' }}>
                   <BadPhotoArt />
                 </div>
                 <figcaption style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.5rem', fontSize: '0.84rem' }}>
-                  <span style={{ width: 18, height: 18, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-rose)' }}><X size={12} color="#0d0e10" strokeWidth={3} /></span>
+                  <span style={{ width: 18, height: 18, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--accent-rose)' }}><X size={12} color="#fff" strokeWidth={3} /></span>
                   Too far or blurry
                 </figcaption>
               </figure>
@@ -293,9 +303,7 @@ export default function CitizenReport({ onNavigate = () => {} }) {
                 ['A crew fixes it', 'The local team is assigned. Most issues are handled within 4–12 hours.'],
               ].map(([title, text], i) => (
                 <li key={title} style={{ display: 'flex', gap: '0.85rem' }}>
-                  <span className="mono" style={{ flexShrink: 0, width: 26, height: 26, borderRadius: 6, display: 'grid', placeItems: 'center', fontSize: '0.78rem', border: '1px solid var(--border-strong)', color: 'var(--text-muted)' }}>
-                    {i + 1}
-                  </span>
+                  <span className="step-num">{i + 1}</span>
                   <div>
                     <div style={{ fontWeight: 500 }}>{title}</div>
                     <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>{text}</div>
@@ -312,7 +320,134 @@ export default function CitizenReport({ onNavigate = () => {} }) {
       </div>
 
       <LiveActivity onNavigate={onNavigate} />
+      <WhatToReport />
     </div>
+    <CommunityBand onNavigate={onNavigate} />
+    </>
+  );
+}
+
+/* ---------- Home page sections ---------- */
+
+function Hero({ onNavigate }) {
+  const user = useUser();
+  const first = user?.name?.split(' ')[0];
+  const toForm = () => document.getElementById('report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <section className="hero">
+      <img className="hero-img" src="/images/hero-city.jpg" alt="" fetchpriority="high" />
+      <div className="hero-shade" />
+      <div className="hero-inner">
+        <div className="hero-copy fade-in">
+          <span className="hero-pill"><span className="live-dot" /> <span>{first ? <>Welcome back, <strong style={{ fontWeight: 600 }}>{first}</strong></> : 'Citizen services portal'} · Works in every city</span></span>
+          <h1 className="display hero-title">
+            Spotted a problem on your street? <em>Report it in a minute.</em>
+          </h1>
+          <p className="hero-lead">
+            Take a photo, tell us where it is, and we’ll make sure the right crew sees it.
+            Reports from the same spot are grouped, so every voice raises the priority.
+          </p>
+          <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
+            <button className="btn-primary btn-lg" onClick={toForm}><Camera size={18} /> Report an issue</button>
+            <button className="btn-on-dark btn-lg" onClick={() => onNavigate('nearby')}><MapPin size={18} /> See issues near you</button>
+          </div>
+          <ul className="hero-trust">
+            <li><ShieldCheck size={16} /> Free for every citizen</li>
+            <li><Sparkles size={16} /> Photos checked by AI</li>
+            <li><BellRing size={16} /> Track it until it’s fixed</li>
+          </ul>
+        </div>
+        <HeroStatusCard />
+      </div>
+    </section>
+  );
+}
+
+/** A real ticket that a crew is working on right now, shown as a floating card on the hero. */
+function HeroStatusCard() {
+  const [t, setT] = useState(null);
+  useEffect(() => {
+    fetchMasterTickets('in_progress', 'recency').then((r) => setT(r.tickets?.[0] || null)).catch(() => {});
+  }, []);
+  if (!t) return null;
+  const cat = CATEGORIES.find((c) => c.value === t.primaryCategory);
+  const Icon = cat?.icon || MapPin;
+  const steps = ['Reported', 'Verified', 'Crew assigned', 'Fixed'];
+  return (
+    <div className="hero-card fade-in" aria-label="Example of a report being tracked">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
+        <span className="eyebrow" style={{ fontSize: '0.68rem' }}>Live update</span>
+        <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>{t.ticketNumber}</span>
+      </div>
+      <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'flex-start' }}>
+        <span className="icon-tile"><Icon size={18} /></span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, lineHeight: 1.3 }}>{t.title}</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>{t.centroidLocation?.address}</div>
+        </div>
+      </div>
+      <ol className="mini-timeline">
+        {steps.map((s, i) => (
+          <li key={s} className={i < 2 ? 'done' : i === 2 ? 'now' : ''}>
+            <span />{s}
+          </li>
+        ))}
+      </ol>
+      <div className="hero-card-foot">
+        <Truck size={16} color="var(--primary)" />
+        <span><strong>{t.assignedCrew?.crewName || 'A crew'}</strong> is on the way · {t.incidentCount} citizens reported this</span>
+      </div>
+    </div>
+  );
+}
+
+const REPORTABLE = [
+  { img: '/images/bins-row.jpg', title: 'Garbage & overflowing bins', text: 'Uncollected waste, full community bins and dumping spots.' },
+  { img: '/images/litter.jpg', title: 'Plastic & litter', text: 'Plastic piling up on roadsides, drains, parks and beaches.' },
+  { img: '/images/bins.jpg', title: 'Missed segregation', text: 'Wet, dry and hazardous waste thrown together or left out.' },
+];
+
+function WhatToReport() {
+  return (
+    <section style={{ marginTop: '5rem' }}>
+      <div style={{ maxWidth: 640, marginBottom: '1.75rem' }}>
+        <p className="eyebrow" style={{ marginBottom: '0.6rem' }}>What you can report</p>
+        <h2 className="display" style={{ fontSize: 'clamp(1.8rem, 3.6vw, 2.4rem)' }}>If it makes your street worse, report it.</h2>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.6rem' }}>
+          Potholes, waste, debris, e-waste and illegal parking all go straight to the team responsible in your city.
+        </p>
+      </div>
+      <div className="photo-tiles">
+        {REPORTABLE.map((r) => (
+          <figure key={r.title} className="photo-tile">
+            <img src={r.img} alt="" loading="lazy" />
+            <figcaption>
+              <strong>{r.title}</strong>
+              <span>{r.text}</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CommunityBand({ onNavigate }) {
+  return (
+    <section className="community-band">
+      <img src="/images/citizens.jpg" alt="" loading="lazy" />
+      <div className="community-shade" />
+      <div className="community-inner">
+        <h2 className="display">Cleaner streets start with one photo.</h2>
+        <p>Every report is seen by your city’s team — and when neighbours report the same spot, it moves up the list.</p>
+        <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button className="btn-primary btn-lg" onClick={() => document.getElementById('report')?.scrollIntoView({ behavior: 'smooth' })}>
+            <Camera size={18} /> Report an issue
+          </button>
+          <button className="btn-on-dark btn-lg" onClick={() => onNavigate('analytics')}>See the impact <ArrowRight size={18} /></button>
+        </div>
+      </div>
+    </section>
   );
 }
 

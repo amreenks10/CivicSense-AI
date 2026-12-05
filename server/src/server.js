@@ -7,6 +7,7 @@ require('dotenv').config();
 
 const apiRoutes = require('./routes/apiRoutes');
 const { seedSampleData } = require('./controllers/complaintController');
+const { ensureStaffAccount } = require('./controllers/authController');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -47,10 +48,12 @@ mongoose.set('bufferCommands', false);
 mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 })
   .then(() => {
     console.log('[MongoDB] Connected successfully to', MONGODB_URI);
+    ensureStaffAccount();
   })
   .catch((err) => {
     console.warn('[MongoDB] Local MongoDB connection failed or offline. Operating in High-Availability In-Memory Mode:', err.message);
     seedSampleData();
+    ensureStaffAccount();
   });
 
 // Seed sample data for immediate presentation/testing readiness

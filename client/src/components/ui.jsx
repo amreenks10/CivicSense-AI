@@ -8,7 +8,7 @@ export function Modal({ open, title, children, onClose, width = 460 }) {
   useEffect(() => {
     if (!open) return undefined;
     const prev = document.activeElement;
-    ref.current?.querySelector('input, select, button, textarea')?.focus();
+    (ref.current?.querySelector('input, select, textarea') || ref.current?.querySelector('button'))?.focus();
     const onKey = (e) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
@@ -18,9 +18,9 @@ export function Modal({ open, title, children, onClose, width = 460 }) {
   return (
     <div
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.6)', display: 'grid', placeItems: 'center', padding: '1rem' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(12,35,64,0.45)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', padding: '1rem' }}
     >
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="glass-card fade-in" style={{ width: '100%', maxWidth: width, padding: '1.5rem', background: 'var(--bg-elev)' }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="glass-card fade-in" style={{ width: '100%', maxWidth: width, padding: '1.75rem', background: 'var(--bg-elev)', boxShadow: 'var(--shadow-lift)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
           <h3 style={{ fontSize: '1.1rem' }}>{title}</h3>
           <button className="btn-ghost" style={{ padding: '0.3rem' }} onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -46,8 +46,8 @@ export function Toast({ toast, onDone }) {
       position: 'fixed', right: 20, bottom: 20, zIndex: 1100, maxWidth: 360,
       display: 'flex', gap: '0.6rem', alignItems: 'flex-start',
       padding: '0.8rem 1rem', borderRadius: 10, fontSize: '0.88rem',
-      background: 'var(--bg-elev)', border: `1px solid ${ok ? 'rgba(95,211,154,0.35)' : 'rgba(242,118,107,0.35)'}`,
-      boxShadow: '0 18px 40px -12px rgba(0,0,0,0.7)',
+      background: 'var(--bg-elev)', border: `1px solid ${ok ? '#bfe3cc' : '#f6c7c1'}`,
+      boxShadow: 'var(--shadow-lift)',
     }}>
       {ok ? <CheckCircle2 size={18} color="var(--accent-emerald)" style={{ flexShrink: 0 }} /> : <AlertTriangle size={18} color="var(--accent-rose)" style={{ flexShrink: 0 }} />}
       <span>{toast.text}</span>

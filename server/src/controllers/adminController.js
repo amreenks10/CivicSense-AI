@@ -20,7 +20,9 @@ exports.getMasterTickets = async (req, res) => {
 
     let tickets = [];
     try {
-      tickets = await MasterTicket.find(query).sort(sortOptions).populate('complaintIds');
+      // Individual complaints carry reporter names, so only staff get them populated.
+      const q = MasterTicket.find(query).sort(sortOptions);
+      tickets = req.user?.role === 'staff' ? await q.populate('complaintIds') : await q;
     } catch (e) {
       // In-memory fallback
       tickets = inMemoryMasterTickets.filter(t => !status || status === 'all' || t.status === status);
@@ -78,7 +80,8 @@ exports.getHeatmapData = async (req, res) => {
  */
 exports.assignCrew = async (req, res) => {
   try {
-    const { ticketId, crewId, crewName, assignedBy } = req.body;
+    const { ticketId, crewId, crewName } = req.body;
+    const assignedBy = req.user.name;
     let ticket = inMemoryMasterTickets.find(t => t._id === ticketId || t.ticketNumber === ticketId);
     
     if (ticket) {
@@ -158,7 +161,8 @@ const findTicket = async (key) => {
  */
 exports.resolveTicket = async (req, res) => {
   try {
-    const { ticketId, notes, resolvedBy } = req.body;
+    const { ticketId, notes } = req.body;
+    const resolvedBy = req.user.name;
     const proof = { resolvedAt: new Date(), notes: notes || '', resolvedBy: resolvedBy || '' };
     const ticket = await findTicket(ticketId);
     if (!ticket) return res.status(404).json({ error: 'Master Ticket not found.' });

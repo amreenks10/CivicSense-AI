@@ -45,6 +45,7 @@ const ComplaintSchema = new mongoose.Schema({
     default: null
   },
   reportedBy: { type: String, default: 'Anonymous Citizen' },
+  reporterId: { type: String, default: null, index: true },
   createdAt: { type: Date, default: Date.now }
 });
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const COLORS = ['#c9f26b', '#8ab4f8', '#f2b45c', '#f2766b', '#5fd39a'];
+const COLORS = ['#1450c8', '#f39200', '#169a5a', '#d92d20', '#7c3aed'];
 const pretty = (s = '') => s.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
 /**

@@ -10,7 +10,7 @@ export default function RoutePlanner({ routeData, city, onConfirmDispatch, onClo
     <div className="glass-card fade-in" style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <span style={{ width: 36, height: 36, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'rgba(201,242,107,0.1)', border: '1px solid rgba(201,242,107,0.3)' }}>
+          <span style={{ width: 36, height: 36, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'var(--primary-soft)', border: '1px solid rgba(20,80,200,0.3)' }}>
             <Route size={18} color="var(--primary)" />
           </span>
           <div>

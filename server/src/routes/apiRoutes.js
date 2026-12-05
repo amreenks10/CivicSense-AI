@@ -5,6 +5,8 @@ const path = require('path');
 
 const complaintController = require('../controllers/complaintController');
 const adminController = require('../controllers/adminController');
+const authController = require('../controllers/authController');
+const { optionalAuth, requireAuth, requireStaff } = require('../middleware/auth');
 
 // Multer Storage Engine configuration
 const storage = multer.diskStorage({
@@ -23,9 +25,15 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
 });
 
-// Citizen Complaints Routes
-router.post('/complaints', upload.single('image'), complaintController.createComplaint);
-router.get('/complaints', complaintController.getAllComplaints);
+// Accounts
+router.post('/auth/register', authController.register);
+router.post('/auth/login', authController.login);
+router.get('/auth/me', requireAuth, authController.me);
+
+// Citizen Complaints Routes (signed-in citizens only)
+router.post('/complaints', requireAuth, upload.single('image'), complaintController.createComplaint);
+router.get('/my/reports', requireAuth, complaintController.getMyReports);
+router.get('/complaints', requireStaff, complaintController.getAllComplaints);
 
 // Public citizen routes
 router.get('/nearby', adminController.getNearby);
@@ -33,11 +41,12 @@ router.get('/track/:ticketNumber', adminController.trackTicket);
 router.post('/track/:ticketNumber/confirm', adminController.confirmTicket);
 
 // Admin & Dispatcher Routes
-router.get('/admin/tickets', adminController.getMasterTickets);
+// Ticket list, heatmap and analytics are public (they power the Impact page); actions are staff-only.
+router.get('/admin/tickets', optionalAuth, adminController.getMasterTickets);
 router.get('/admin/heatmap', adminController.getHeatmapData);
-router.post('/admin/assign-crew', adminController.assignCrew);
-router.post('/admin/resolve', adminController.resolveTicket);
-router.post('/admin/optimize-route', adminController.optimizeRoute);
+router.post('/admin/assign-crew', requireStaff, adminController.assignCrew);
+router.post('/admin/resolve', requireStaff, adminController.resolveTicket);
+router.post('/admin/optimize-route', requireStaff, adminController.optimizeRoute);
 router.get('/admin/analytics', adminController.getAnalyticsSummary);
 
 module.exports = router;

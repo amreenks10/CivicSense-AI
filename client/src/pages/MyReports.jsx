@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, MapPin, RefreshCw, Trash2, Users, WifiOff, Search, Truck, CheckCircle2, Loader2, Eye } from 'lucide-react';
-import { getMyReports, onMyReportsChange, refreshMyReportStatuses, removeMyReport, followReport } from '../services/myReports';
+import { ArrowRight, MapPin, RefreshCw, Trash2, Users, WifiOff, Search, Truck, CheckCircle2, Loader2, Eye, LogIn, Smartphone } from 'lucide-react';
+import { getMyReports, onMyReportsChange, refreshMyReportStatuses, removeMyReport, followReport, syncAccountReports } from '../services/myReports';
+import { useUser } from '../services/auth';
+import AuthForm from '../components/AuthForm';
 import { trackReport } from '../services/api';
 import { CATEGORIES } from '../constants/categories';
 import { EmptyReportsArt } from '../components/GuideArt';
@@ -23,6 +25,52 @@ const FILTERS = [
 ];
 
 export default function MyReports({ onNavigate = () => {} }) {
+  const user = useUser();
+  if (!user) return <SignedOut onNavigate={onNavigate} />;
+  return <MyReportsList key={user.id} onNavigate={onNavigate} />;
+}
+
+/** Shown when nobody is signed in: sign-in form plus public "track a report" lookup. */
+function SignedOut({ onNavigate }) {
+  return (
+    <div className="page">
+      <section style={{ marginBottom: '2rem', maxWidth: 640 }}>
+        <p className="eyebrow" style={{ marginBottom: '0.85rem' }}>Your activity</p>
+        <h1 className="display" style={{ fontSize: 'clamp(2.2rem, 5vw, 3.2rem)' }}>My reports</h1>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+          Sign in to see every issue you’ve reported and follow it until it’s fixed — on your phone, laptop or any other device.
+        </p>
+      </section>
+      <div className="signin-grid">
+        <div className="glass-card auth-card" style={{ margin: 0 }}>
+          <h2 style={{ fontSize: '1.2rem', marginBottom: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <LogIn size={18} color="var(--primary)" /> Sign in to continue
+          </h2>
+          <AuthForm />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <ul className="glass-card" style={{ listStyle: 'none', padding: '1.25rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '0.9rem', fontSize: '0.92rem' }}>
+            {[
+              [Smartphone, 'Your reports follow you to every device you sign in on.'],
+              [Truck, 'See when a crew is assigned and when the issue is fixed.'],
+              [Eye, 'Follow issues other people reported in your area.'],
+            ].map(([Icon, text]) => (
+              <li key={text} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+                <Icon size={18} color="var(--primary)" style={{ flexShrink: 0, marginTop: 2 }} /> <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+          <TrackBox canFollow={false} />
+          <button className="btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onNavigate('nearby')}>
+            <MapPin size={15} /> Browse issues near me without signing in
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MyReportsList({ onNavigate }) {
   const [reports, setReports] = useState(getMyReports);
   const [filter, setFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -33,6 +81,7 @@ export default function MyReports({ onNavigate = () => {} }) {
   const refresh = async () => {
     setRefreshing(true);
     try {
+      try { await syncAccountReports(); } catch { /* offline — use what this browser has */ }
       setReports(await refreshMyReportStatuses());
     } finally {
       setRefreshing(false);
@@ -136,7 +185,7 @@ export default function MyReports({ onNavigate = () => {} }) {
 }
 
 /** Look up any report by its reference number and optionally follow it. */
-function TrackBox() {
+function TrackBox({ canFollow = true }) {
   const [ref, setRef] = useState('');
   const [state, setState] = useState({ kind: 'idle' }); // idle | loading | found | missing | error
 
@@ -181,9 +230,11 @@ function TrackBox() {
             <div style={{ fontWeight: 500 }}>{t.title}</div>
             <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}><StatusLine ticketStatus={t.status} crewName={t.crewName} resolutionNotes={t.resolutionNotes} /></div>
           </div>
-          <button className="btn-primary" disabled={already} onClick={() => followReport(t)}>
-            {already ? 'In your list' : (<><Eye size={15} /> Follow this report</>)}
-          </button>
+          {canFollow && (
+            <button className="btn-primary" disabled={already} onClick={() => followReport(t)}>
+              {already ? 'In your list' : (<><Eye size={15} /> Follow this report</>)}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -217,7 +268,7 @@ function ReportRow({ report: r, confirming, onAskRemove, onCancelRemove, onRemov
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <h3 style={{ fontSize: '1.02rem' }}>{cat?.label || r.category}</h3>
-          <span className="badge" style={fixed ? { color: '#a6ecc6', borderColor: 'rgba(95,211,154,0.3)' } : undefined}>{STEPS[step]}</span>
+          <span className="badge" style={fixed ? { color: '#13693e', borderColor: '#bfe3cc' } : undefined}>{STEPS[step]}</span>
           {r.followed && <span className="badge"><Eye size={11} /> Following</span>}
           {r.offline && <span className="badge" title="Saved on this device while the server was offline"><WifiOff size={11} /> Offline</span>}
         </div>
@@ -270,7 +321,7 @@ function ReportRow({ report: r, confirming, onAskRemove, onCancelRemove, onRemov
           <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Remove from list?</span>
             <button className="btn-ghost" style={{ padding: '0.3rem 0.55rem', fontSize: '0.78rem' }} onClick={onCancelRemove}>Cancel</button>
-            <button className="btn-secondary" style={{ padding: '0.3rem 0.55rem', fontSize: '0.78rem', color: '#ffb3ab' }} onClick={onRemove}>Remove</button>
+            <button className="btn-secondary" style={{ padding: '0.3rem 0.55rem', fontSize: '0.78rem', color: '#b42318' }} onClick={onRemove}>Remove</button>
           </div>
         ) : (
           <button className="btn-ghost" style={{ padding: '0.3rem 0.5rem', fontSize: '0.78rem' }} onClick={onAskRemove} aria-label={`Remove ${r.ticketNumber} from my list`}>
