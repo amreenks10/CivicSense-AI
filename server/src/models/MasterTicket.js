@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const MasterTicketSchema = new mongoose.Schema({
+  _id: { type: String, required: true }, // e.g. tkt_101 (same ids as the in-memory store)
   ticketNumber: { type: String, required: true, unique: true },
   title: { type: String, required: true },
   primaryCategory: { type: String, required: true },
@@ -18,7 +19,7 @@ const MasterTicketSchema = new mongoose.Schema({
     address: { type: String, default: '' }
   },
   complaintIds: [{
-    type: mongoose.Schema.Types.ObjectId,
+    type: String,
     ref: 'Complaint'
   }],
   incidentCount: { type: Number, default: 1 },        // Citizen Recurrence Factor (CRF)

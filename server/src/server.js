@@ -6,7 +6,7 @@ const fs = require('fs');
 require('dotenv').config();
 
 const apiRoutes = require('./routes/apiRoutes');
-const { seedSampleData } = require('./controllers/complaintController');
+const { seedSampleData, useDatabase } = require('./controllers/complaintController');
 const { ensureStaffAccount } = require('./controllers/authController');
 
 const app = express();
@@ -48,6 +48,7 @@ mongoose.set('bufferCommands', false);
 mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 })
   .then(() => {
     console.log('[MongoDB] Connected successfully to', MONGODB_URI);
+    useDatabase().catch((e) => console.warn('[MongoDB] Could not load demo tickets:', e.message));
     ensureStaffAccount();
   })
   .catch((err) => {

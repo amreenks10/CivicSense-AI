@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Complaint = require('../models/Complaint');
 const MasterTicket = require('../models/MasterTicket');
 const { analyzeImageAndText } = require('./aiBridge');
@@ -9,6 +10,18 @@ const inMemoryComplaints = [];
 const inMemoryMasterTickets = [];
 let complaintIdCounter = 1;
 let ticketIdCounter = 201; // demo tickets use 101–110
+
+const dbReady = () => mongoose.connection.readyState === 1;
+
+// Next reference number. With MongoDB it continues from the highest saved ticket, so numbers
+// never repeat after a restart; in memory it counts up from 201 (demo tickets use 101–110).
+const nextTicketNumber = async () => {
+  if (dbReady()) {
+    const all = await MasterTicket.find({}, { ticketNumber: 1 }).lean();
+    return Math.max(200, ...all.map((t) => parseInt(String(t.ticketNumber).slice(4), 10) || 0)) + 1;
+  }
+  return ticketIdCounter++;
+};
 
 // Haversine distance calculator in meters between two [lng, lat] pairs
 function getHaversineDistanceMeters([lng1, lat1], [lng2, lat2]) {
@@ -91,7 +104,7 @@ exports.createComplaint = async (req, res) => {
       masterTicket.updatedAt = new Date();
 
       complaintObj = {
-        _id: `cmp_${complaintIdCounter++}`,
+        _id: Complaint.newComplaintId(),
         title: title || `${category.replace('_', ' ').toUpperCase()} Report`,
         description,
         imageUrl,
@@ -127,7 +140,7 @@ exports.createComplaint = async (req, res) => {
       }
     } else {
       // Create new Master Ticket
-      const ticketNum = `TKT-${ticketIdCounter++}`;
+      const ticketNum = `TKT-${await nextTicketNumber()}`;
       const newMasterTicketData = {
         _id: `tkt_${ticketNum.slice(4)}`,
         ticketNumber: ticketNum,
@@ -177,7 +190,7 @@ exports.createComplaint = async (req, res) => {
         // In-memory fallback
         masterTicket = newMasterTicketData;
         complaintObj = {
-          _id: `cmp_${complaintIdCounter++}`,
+          _id: Complaint.newComplaintId(),
           title: title || `${(category || 'Civic Issue').replace('_', ' ').toUpperCase()} Report`,
           description,
           imageUrl,
@@ -279,6 +292,19 @@ exports.seedSampleData = () => {
   const sampleTickets = buildDemoTickets();
 
   inMemoryMasterTickets.push(...sampleTickets);
+};
+
+/**
+ * Called once MongoDB is connected: load the demo tickets into the database the first time,
+ * then stop using the in-memory store so every read and write goes to MongoDB.
+ */
+exports.useDatabase = async () => {
+  if ((await MasterTicket.countDocuments()) === 0) {
+    await MasterTicket.insertMany(buildDemoTickets());
+    console.log('[MongoDB] Demo tickets loaded into the database.');
+  }
+  inMemoryMasterTickets.length = 0;
+  inMemoryComplaints.length = 0;
 };
 
 exports.inMemoryComplaints = inMemoryComplaints;

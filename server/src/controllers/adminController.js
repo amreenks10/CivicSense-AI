@@ -1,6 +1,10 @@
+const mongoose = require('mongoose');
 const MasterTicket = require('../models/MasterTicket');
 const Complaint = require('../models/Complaint');
 const { inMemoryMasterTickets, inMemoryComplaints } = require('./complaintController');
+
+const dbReady = () => mongoose.connection.readyState === 1;
+const allTickets = async () => (dbReady() ? MasterTicket.find({}) : inMemoryMasterTickets);
 
 /**
  * GET /api/admin/tickets - List all Master Tickets with sorting & filtering
@@ -151,7 +155,7 @@ const findTicket = async (key) => {
   const upper = k.toUpperCase();
   let ticket = inMemoryMasterTickets.find(t => t._id === k || t.ticketNumber === upper);
   if (!ticket) {
-    try { ticket = await MasterTicket.findOne({ ticketNumber: upper }); } catch (e) {}
+    try { ticket = await MasterTicket.findOne({ $or: [{ _id: k }, { ticketNumber: upper }] }); } catch (e) {}
   }
   return ticket || null;
 };
@@ -253,11 +257,12 @@ exports.optimizeRoute = async (req, res) => {
   try {
     const { startLocation, selectedTicketIds } = req.body;
     
+    const pool = await allTickets();
     let ticketsToVisit = [];
     if (selectedTicketIds && selectedTicketIds.length > 0) {
-      ticketsToVisit = inMemoryMasterTickets.filter(t => selectedTicketIds.includes(t._id) || selectedTicketIds.includes(t.ticketNumber));
+      ticketsToVisit = pool.filter(t => selectedTicketIds.includes(t._id) || selectedTicketIds.includes(t.ticketNumber));
     } else {
-      ticketsToVisit = inMemoryMasterTickets.filter(t => t.status === 'unassigned' || t.status === 'in_progress');
+      ticketsToVisit = pool.filter(t => t.status === 'unassigned' || t.status === 'in_progress');
     }
 
     // Sort by Priority Urgency Index (PUI) descending to prioritize critical hazards
@@ -317,17 +322,19 @@ exports.optimizeRoute = async (req, res) => {
  */
 exports.getAnalyticsSummary = async (req, res) => {
   try {
-    const totalRawComplaints = inMemoryComplaints.length + 31; // Includes sample set baseline
-    const totalMasterTickets = inMemoryMasterTickets.length;
-    const deduplicationRate = parseFloat((((totalRawComplaints - totalMasterTickets) / totalRawComplaints) * 100).toFixed(1));
+    const tickets = await allTickets();
+    const totalRawComplaints = tickets.reduce((n, t) => n + (t.incidentCount || 1), 0);
+    const totalMasterTickets = tickets.length;
+    const deduplicationRate = totalRawComplaints
+      ? parseFloat((((totalRawComplaints - totalMasterTickets) / totalRawComplaints) * 100).toFixed(1))
+      : 0;
 
-    const categoryCounts = {
-      'overflowing_bin': 14,
-      'construction_debris': 8,
-      'hazardous_e-waste': 9,
-      'litter_plastic': 4,
-      'other': 0
-    };
+    // Citizen reports per category (each ticket counts every report merged into it).
+    const categoryCounts = {};
+    tickets.forEach(t => { categoryCounts[t.primaryCategory] = (categoryCounts[t.primaryCategory] || 0) + (t.incidentCount || 1); });
+
+    const band = (lo, hi) => tickets.filter(t => t.overallPui >= lo && t.overallPui < hi).length;
+    const avgVsi = totalMasterTickets ? tickets.reduce((n, t) => n + (t.averageVsi || 0), 0) / totalMasterTickets : 0;
 
     res.json({
       success: true,
@@ -335,17 +342,17 @@ exports.getAnalyticsSummary = async (req, res) => {
         totalRawComplaints,
         totalMasterTickets,
         deduplicationRatePercent: deduplicationRate,
-        averageVsi: 7.2,
+        averageVsi: parseFloat(avgVsi.toFixed(1)),
         averageMccvScore: 0.88,
-        activeHighPuiAlerts: inMemoryMasterTickets.filter(t => t.overallPui >= 20).length,
-        resolvedCount: inMemoryMasterTickets.filter(t => t.status === 'resolved').length
+        activeHighPuiAlerts: tickets.filter(t => t.overallPui >= 20 && t.status !== 'resolved').length,
+        resolvedCount: tickets.filter(t => t.status === 'resolved').length
       },
       categoryDistribution: categoryCounts,
       puiHistogram: [
-        { range: '0-5 (Low)', count: 2 },
-        { range: '5-15 (Moderate)', count: 12 },
-        { range: '15-25 (High)', count: 14 },
-        { range: '>25 (Critical)', count: 7 }
+        { range: '0-5 (Low)', count: band(0, 5) },
+        { range: '5-15 (Moderate)', count: band(5, 15) },
+        { range: '15-25 (High)', count: band(15, 25) },
+        { range: '>25 (Critical)', count: band(25, Infinity) }
       ]
     });
   } catch (error) {

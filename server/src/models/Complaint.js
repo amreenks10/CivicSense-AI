@@ -1,6 +1,10 @@
 const mongoose = require('mongoose');
 
+// Readable, unique complaint id (also used by the in-memory store).
+const newComplaintId = () => `cmp_${new mongoose.Types.ObjectId().toString()}`;
+
 const ComplaintSchema = new mongoose.Schema({
+  _id: { type: String, default: newComplaintId },
   title: { type: String, required: true },
   description: { type: String, default: '' },
   imageUrl: { type: String, required: true },
@@ -40,7 +44,7 @@ const ComplaintSchema = new mongoose.Schema({
     default: 'pending'
   },
   masterTicketId: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: String,
     ref: 'MasterTicket',
     default: null
   },
@@ -53,3 +57,4 @@ const ComplaintSchema = new mongoose.Schema({
 ComplaintSchema.index({ location: '2dsphere' });
 
 module.exports = mongoose.model('Complaint', ComplaintSchema);
+module.exports.newComplaintId = newComplaintId;

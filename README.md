@@ -74,6 +74,13 @@ CivicSense AI/
 
 > **Full detailed setup with troubleshooting:** See [SETUP.md](./SETUP.md)
 
+### 0. Start MongoDB (Port 27017)
+All accounts, reports and tickets are stored in MongoDB (database `civicsense_ai`). Install [MongoDB Community Server](https://www.mongodb.com/try/download/community) and start it, for example:
+```bash
+mongod --dbpath <folder-for-data>
+```
+Keep that window open. On first connection the backend loads the demo tickets into the database. If MongoDB isn't running, the backend still works but keeps reports in memory only (lost on restart).
+
 ### 1. Start Python AI Microservice (Port 5000)
 ```bash
 cd ai_service
