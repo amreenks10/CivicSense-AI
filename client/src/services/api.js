@@ -1,4 +1,9 @@
 import axios from 'axios';
+import { buildDemoTickets } from '../data/demoTickets';
+
+// Offline demo state (used only when the backend can't be reached).
+let demoTickets = null;
+const getDemoTickets = () => (demoTickets ||= buildDemoTickets());
 
 const API_BASE = '/api';
 const DIRECT_BACKEND = 'http://localhost:5001/api';
@@ -26,7 +31,7 @@ export const submitCitizenComplaint = async (formData) => {
 
       // Extract form values for client simulation
       const category = formData.get('category') || 'overflowing_bin';
-      const address = formData.get('address') || 'MG Road Metro Station, Bangalore';
+      const address = formData.get('address') || 'Reported location';
       const desc = formData.get('description') || 'Reported civic issue';
 
       const mockVsi = parseFloat((Math.random() * 3 + 6.8).toFixed(1));
@@ -68,13 +73,16 @@ export const fetchMasterTickets = async (status = 'all', sortBy = 'pui') => {
       const response = await axios.get(`${DIRECT_BACKEND}/admin/tickets`, { params: { status, sortBy }, timeout: 3000 });
       return response.data;
     } catch (err2) {
-      // High-availability fallback tickets
-      const mockTickets = [
-        { _id: 'tkt_101', ticketNumber: 'TKT-101', title: 'OVERFLOWING DUMPSTER - MG ROAD METRO', primaryCategory: 'overflowing_bin', centroidLocation: { coordinates: [77.5946, 12.9716], address: 'MG Road Metro Station, Bangalore' }, incidentCount: 14, averageVsi: 8.4, overallPui: 24.2, status: 'unassigned', createdAt: new Date() },
-        { _id: 'tkt_102', ticketNumber: 'TKT-102', title: 'ILLEGAL ELECTRONIC WASTE DUMP', primaryCategory: 'hazardous_e-waste', centroidLocation: { coordinates: [77.6387, 12.9784], address: 'Indiranagar 100ft Road, Bangalore' }, incidentCount: 9, averageVsi: 9.1, overallPui: 28.7, status: 'unassigned', createdAt: new Date() },
-        { _id: 'tkt_103', ticketNumber: 'TKT-103', title: 'CONSTRUCTION DEBRIS BLOCKING SIDEWALK', primaryCategory: 'construction_debris', centroidLocation: { coordinates: [77.6092, 12.9352], address: 'Koramangala 5th Block, Bangalore' }, incidentCount: 6, averageVsi: 6.8, overallPui: 15.3, status: 'in_progress', assignedCrew: { crewName: 'South Zone Sanitation Crew 4' }, createdAt: new Date() },
-        { _id: 'tkt_104', ticketNumber: 'TKT-104', title: 'PLASTIC LITTER ACCUMULATION NEAR LAKE', primaryCategory: 'litter_plastic', centroidLocation: { coordinates: [77.5802, 12.9248], address: 'Lalbagh West Gate, Bangalore' }, incidentCount: 2, averageVsi: 4.5, overallPui: 7.6, status: 'resolved', createdAt: new Date() }
-      ];
+      // Offline fallback: demo tickets, filtered and sorted like the server does
+      const sorters = {
+        vsi: (x, y) => y.averageVsi - x.averageVsi,
+        recency: (x, y) => new Date(y.createdAt) - new Date(x.createdAt),
+        count: (x, y) => y.incidentCount - x.incidentCount,
+        pui: (x, y) => y.overallPui - x.overallPui,
+      };
+      const mockTickets = getDemoTickets()
+        .filter((t) => status === 'all' || t.status === status)
+        .sort(sorters[sortBy] || sorters.pui);
       return { success: true, count: mockTickets.length, tickets: mockTickets };
     }
   }
@@ -89,14 +97,16 @@ export const fetchHeatmapData = async () => {
       const response = await axios.get(`${DIRECT_BACKEND}/admin/heatmap`, { timeout: 3000 });
       return response.data;
     } catch (err2) {
-      return {
-        success: true,
-        points: [
-          { ticketId: 'tkt_101', ticketNumber: 'TKT-101', lat: 12.9716, lng: 77.5946, weight: 24.2, vsi: 8.4, incidentCount: 14 },
-          { ticketId: 'tkt_102', ticketNumber: 'TKT-102', lat: 12.9784, lng: 77.6387, weight: 28.7, vsi: 9.1, incidentCount: 9 },
-          { ticketId: 'tkt_103', ticketNumber: 'TKT-103', lat: 12.9352, lng: 77.6092, weight: 15.3, vsi: 6.8, incidentCount: 6 }
-        ]
-      };
+      const points = getDemoTickets()
+        .filter((t) => t.status !== 'resolved')
+        .map((t) => ({
+          ticketId: t._id, ticketNumber: t.ticketNumber, title: t.title, category: t.primaryCategory,
+          city: t.city, status: t.status,
+          lat: t.centroidLocation.coordinates[1], lng: t.centroidLocation.coordinates[0],
+          weight: t.overallPui, vsi: t.averageVsi, incidentCount: t.incidentCount,
+          address: t.centroidLocation.address,
+        }));
+      return { success: true, count: points.length, points };
     }
   }
 };
@@ -106,7 +116,17 @@ export const assignCrewToTicket = async (ticketId, crewId, crewName) => {
     const response = await axios.post(`${API_BASE}/admin/assign-crew`, { ticketId, crewId, crewName }, { timeout: 3000 });
     return response.data;
   } catch (err1) {
-    return { success: true, message: `Ticket assigned to ${crewName}` };
+    try {
+      const response = await axios.post(`${DIRECT_BACKEND}/admin/assign-crew`, { ticketId, crewId, crewName }, { timeout: 3000 });
+      return response.data;
+    } catch (err2) {
+      const t = getDemoTickets().find((x) => x._id === ticketId);
+      if (t) {
+        t.status = 'in_progress';
+        t.assignedCrew = { crewId, crewName, assignedAt: new Date() };
+      }
+      return { success: true, message: `Ticket assigned to ${crewName}` };
+    }
   }
 };
 
@@ -115,18 +135,47 @@ export const fetchOptimizedRoute = async (selectedTicketIds, startLocation) => {
     const response = await axios.post(`${API_BASE}/admin/optimize-route`, { selectedTicketIds, startLocation }, { timeout: 3000 });
     return response.data;
   } catch (err1) {
-    return {
-      success: true,
-      totalStops: 3,
-      estimatedDistanceKm: 12.6,
-      estimatedTimeMinutes: 54,
-      waypoints: [
-        { sequenceOrder: 1, ticketId: 'tkt_102', ticketNumber: 'TKT-102', title: 'ILLEGAL ELECTRONIC WASTE DUMP', puiScore: 28.7, address: 'Indiranagar 100ft Road' },
-        { sequenceOrder: 2, ticketId: 'tkt_101', ticketNumber: 'TKT-101', title: 'OVERFLOWING DUMPSTER - MG ROAD', puiScore: 24.2, address: 'MG Road Metro Station' },
-        { sequenceOrder: 3, ticketId: 'tkt_103', ticketNumber: 'TKT-103', title: 'CONSTRUCTION DEBRIS BLOCKING SIDEWALK', puiScore: 15.3, address: 'Koramangala 5th Block' }
-      ]
-    };
+    try {
+      const response = await axios.post(`${DIRECT_BACKEND}/admin/optimize-route`, { selectedTicketIds, startLocation }, { timeout: 3000 });
+      return response.data;
+    } catch (err2) {
+      return buildOfflineRoute(selectedTicketIds);
+    }
   }
+};
+
+// Same logic as the server's optimizeRoute, for offline demos.
+const buildOfflineRoute = (ids = []) => {
+  const stops = getDemoTickets()
+    .filter((t) => ids.includes(t._id))
+    .sort((x, y) => y.overallPui - x.overallPui);
+  if (!stops.length) return { success: true, totalStops: 0, estimatedDistanceKm: 0, estimatedTimeMinutes: 0, waypoints: [] };
+  const coords = stops.map((t) => t.centroidLocation.coordinates);
+  const depot = {
+    lng: coords.reduce((s, c) => s + c[0], 0) / coords.length,
+    lat: coords.reduce((s, c) => s + c[1], 0) / coords.length,
+    address: 'Ward depot',
+  };
+  const rad = (d) => (d * Math.PI) / 180;
+  const km = ([lng1, lat1], [lng2, lat2]) => {
+    const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+  let dist = 0;
+  let prev = [depot.lng, depot.lat];
+  coords.forEach((c) => { dist += km(prev, c) * 1.3; prev = c; });
+  return {
+    success: true,
+    depot,
+    totalStops: stops.length,
+    estimatedDistanceKm: +dist.toFixed(1),
+    estimatedTimeMinutes: Math.round((dist / 20) * 60 + stops.length * 10),
+    waypoints: stops.map((t, i) => ({
+      sequenceOrder: i + 1, ticketId: t._id, ticketNumber: t.ticketNumber, title: t.title,
+      puiScore: t.overallPui, category: t.primaryCategory, coordinates: t.centroidLocation.coordinates,
+      address: t.centroidLocation.address, city: t.city,
+    })),
+  };
 };
 
 export const fetchAnalyticsData = async () => {
@@ -140,5 +189,94 @@ export const fetchAnalyticsData = async () => {
       categoryDistribution: { overflowing_bin: 14, construction_debris: 8, hazardous_e_waste: 9, litter_plastic: 4 },
       puiHistogram: [ { range: '0-5 (Low)', count: 2 }, { range: '5-15 (Moderate)', count: 12 }, { range: '15-25 (High)', count: 14 }, { range: '>25 (Critical)', count: 7 } ]
     };
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Citizen-facing endpoints (with offline fallbacks on the demo data)
+// ---------------------------------------------------------------------------
+const tryBoth = async (fn) => {
+  try {
+    return await fn(API_BASE);
+  } catch (e1) {
+    if (e1.response) throw e1; // server answered (e.g. 404) — don't retry
+    return fn(DIRECT_BACKEND);
+  }
+};
+const isOffline = (e) => !e.response;
+
+const toPublic = (t) => ({
+  _id: t._id, ticketNumber: t.ticketNumber, title: t.title, city: t.city || '', category: t.primaryCategory,
+  address: t.centroidLocation?.address || '', coordinates: t.centroidLocation?.coordinates || null,
+  status: t.status, incidentCount: t.incidentCount, priority: t.overallPui,
+  crewName: t.assignedCrew?.crewName || '', assignedAt: t.assignedCrew?.assignedAt || null,
+  resolvedAt: t.resolutionProof?.resolvedAt || null, resolutionNotes: t.resolutionProof?.notes || '',
+  createdAt: t.createdAt,
+});
+
+const kmBetween = ([lng1, lat1], [lng2, lat2]) => {
+  const r = (d) => (d * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+/** Issues near a point (nearest first), or all issues (newest first) when no point is given. */
+export const fetchNearby = async ({ lat, lng, radiusKm = 10 } = {}) => {
+  const params = Number.isFinite(lat) ? { lat, lng, radiusKm } : {};
+  try {
+    return (await tryBoth((base) => axios.get(`${base}/nearby`, { params, timeout: 4000 }))).data;
+  } catch (e) {
+    if (!isOffline(e)) throw e;
+    let list = getDemoTickets().map(toPublic);
+    if (Number.isFinite(lat)) {
+      list = list.map((t) => ({ ...t, distanceKm: +kmBetween([lng, lat], t.coordinates).toFixed(2) }))
+        .filter((t) => t.distanceKm <= radiusKm).sort((a, b) => a.distanceKm - b.distanceKm);
+    } else {
+      list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    }
+    return { success: true, count: list.length, tickets: list, offline: true };
+  }
+};
+
+/** Look up one report by its reference number (e.g. TKT-104). Returns null if not found. */
+export const trackReport = async (ticketNumber) => {
+  try {
+    return (await tryBoth((base) => axios.get(`${base}/track/${encodeURIComponent(ticketNumber)}`, { timeout: 4000 }))).data.ticket;
+  } catch (e) {
+    if (e.response?.status === 404) return null;
+    if (!isOffline(e)) throw e;
+    const t = getDemoTickets().find((x) => x.ticketNumber === String(ticketNumber).trim().toUpperCase());
+    return t ? toPublic(t) : null;
+  }
+};
+
+/** "I see this too" — confirm an existing issue. */
+export const confirmReport = async (ticketNumber) => {
+  try {
+    return (await tryBoth((base) => axios.post(`${base}/track/${encodeURIComponent(ticketNumber)}/confirm`, {}, { timeout: 4000 }))).data.ticket;
+  } catch (e) {
+    if (!isOffline(e)) throw e;
+    const t = getDemoTickets().find((x) => x.ticketNumber === ticketNumber);
+    if (t) {
+      t.incidentCount += 1;
+      t.overallPui = +((t.averageVsi || 5) * (1 + Math.log(t.incidentCount))).toFixed(2);
+      return toPublic(t);
+    }
+    throw e;
+  }
+};
+
+/** Staff: mark a ticket as fixed. */
+export const resolveTicket = async (ticketId, notes, resolvedBy) => {
+  try {
+    return (await tryBoth((base) => axios.post(`${base}/admin/resolve`, { ticketId, notes, resolvedBy }, { timeout: 4000 }))).data;
+  } catch (e) {
+    if (!isOffline(e)) throw e;
+    const t = getDemoTickets().find((x) => x._id === ticketId);
+    if (t) {
+      t.status = 'resolved';
+      t.resolutionProof = { resolvedAt: new Date(), notes, resolvedBy };
+    }
+    return { success: true };
   }
 };

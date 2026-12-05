@@ -1,4 +1,4 @@
-# Civic Sense AI: Spatio-Temporal Multimodal Priority Triage System
+# Civic Sense AI
 
 [![Research Target](https://img.shields.io/badge/Paper_Target-IEEE_Access-blue.svg)]()
 [![Tech Stack](https://img.shields.io/badge/Stack-React_|_Node.js_|_Express_|_MongoDB_|_Python_|_YOLOv8_|_OpenCV-brightgreen.svg)]()

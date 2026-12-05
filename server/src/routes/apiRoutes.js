@@ -27,10 +27,16 @@ const upload = multer({
 router.post('/complaints', upload.single('image'), complaintController.createComplaint);
 router.get('/complaints', complaintController.getAllComplaints);
 
+// Public citizen routes
+router.get('/nearby', adminController.getNearby);
+router.get('/track/:ticketNumber', adminController.trackTicket);
+router.post('/track/:ticketNumber/confirm', adminController.confirmTicket);
+
 // Admin & Dispatcher Routes
 router.get('/admin/tickets', adminController.getMasterTickets);
 router.get('/admin/heatmap', adminController.getHeatmapData);
 router.post('/admin/assign-crew', adminController.assignCrew);
+router.post('/admin/resolve', adminController.resolveTicket);
 router.post('/admin/optimize-route', adminController.optimizeRoute);
 router.get('/admin/analytics', adminController.getAnalyticsSummary);
 

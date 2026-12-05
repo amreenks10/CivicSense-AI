@@ -1,89 +1,89 @@
 import React from 'react';
-import SeverityBadge from './SeverityBadge';
-import { MapPin, Users, Activity, Clock, Navigation } from 'lucide-react';
+import { MapPin, Users, Clock, Send, CheckCircle2, Truck } from 'lucide-react';
+import SeverityBadge, { priorityOf } from './SeverityBadge';
+import { CATEGORIES } from '../constants/categories';
+
+export const timeAgo = (date) => {
+  const m = Math.max(1, Math.round((Date.now() - new Date(date).getTime()) / 60000));
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+};
+
+// Older/server-generated titles are ALL CAPS — show them in sentence case.
+const niceTitle = (t = '') => (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t).replace(/_/g, ' ');
 
 export default function TicketCard({ ticket, onAssignCrew, isSelected, onSelect }) {
-  const categoryFormatted = (ticket.primaryCategory || 'civic_issue')
-    .replace('_', ' ')
-    .toUpperCase();
+  const p = priorityOf(ticket.overallPui);
+  const cat = CATEGORIES.find((c) => c.value === ticket.primaryCategory);
+  const CatIcon = cat?.icon;
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect())}
       className="glass-card"
       style={{
-        padding: '1.25rem',
-        marginBottom: '1rem',
+        position: 'relative',
+        padding: '1rem 1rem 1rem 1.15rem',
         cursor: 'pointer',
-        borderLeft: isSelected ? '4px solid var(--accent-cyan)' : '1px solid var(--border-glass)',
-        background: isSelected ? 'rgba(30, 41, 59, 0.9)' : 'var(--bg-card)'
+        overflow: 'hidden',
+        borderColor: isSelected ? 'var(--primary)' : undefined,
+        background: isSelected ? 'var(--bg-card-hover)' : undefined,
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-        <div>
-          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', letterSpacing: '0.05em' }}>
-            {ticket.ticketNumber} • {categoryFormatted}
-          </span>
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#fff', marginTop: '0.2rem' }}>
-            {ticket.title}
-          </h3>
+      {/* priority stripe */}
+      <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: ticket.status === 'resolved' ? 'var(--border-strong)' : p.color }} />
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'flex-start' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+            <span className="mono">{ticket.ticketNumber}</span>
+            {CatIcon && <><span>·</span><CatIcon size={12} /> {cat.label}</>}
+          </div>
+          <h3 style={{ fontSize: '0.98rem', marginTop: '0.2rem' }}>{niceTitle(ticket.title)}</h3>
         </div>
-        <SeverityBadge score={ticket.overallPui} type="pui" />
+        <SeverityBadge score={ticket.overallPui} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <MapPin size={15} color="var(--accent-cyan)" />
-          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {ticket.centroidLocation?.address || 'GPS Coordinates Recorded'}
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <Users size={15} color="var(--accent-amber)" />
-          <span>
-            <strong style={{ color: '#fff' }}>{ticket.incidentCount}</strong> Citizen Reports (CRF)
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <Activity size={15} color="var(--accent-rose)" />
-          <span>VSI Severity: <strong style={{ color: '#fff' }}>{ticket.averageVsi}/10</strong></span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <Clock size={15} color="var(--text-dim)" />
-          <span>{new Date(ticket.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.83rem', color: 'var(--text-muted)', marginTop: '0.45rem', minWidth: 0 }}>
+        <MapPin size={13} style={{ flexShrink: 0 }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {ticket.centroidLocation?.address || 'Pinned location'}
+        </span>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.75rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <div style={{ fontSize: '0.8rem' }}>
-          {ticket.status === 'in_progress' ? (
-            <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>
-              Assigned: {ticket.assignedCrew?.crewName}
-            </span>
-          ) : ticket.status === 'resolved' ? (
-            <span style={{ color: 'var(--accent-emerald)', fontWeight: 600 }}>
-              ✔ Resolved & Verified
-            </span>
-          ) : (
-            <span style={{ color: 'var(--text-dim)' }}>Unassigned Incident</span>
-          )}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginTop: '0.8rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '1rem', fontSize: '0.8rem', color: 'var(--text-dim)', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Users size={13} /> <strong style={{ color: 'var(--text-main)', fontWeight: 500 }}>{ticket.incidentCount}</strong> reports
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+            <Clock size={13} /> {timeAgo(ticket.createdAt)}
+          </span>
         </div>
 
-        {ticket.status === 'unassigned' && (
+        {ticket.status === 'unassigned' ? (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAssignCrew(ticket);
-            }}
+            onClick={(e) => { e.stopPropagation(); onAssignCrew(ticket); }}
             className="btn-primary"
-            style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+            style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
           >
-            <Navigation size={13} />
-            Dispatch Crew
+            <Send size={13} /> Assign crew
           </button>
+        ) : ticket.status === 'resolved' ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--accent-emerald)' }}>
+            <CheckCircle2 size={14} /> Resolved
+          </span>
+        ) : (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--accent-amber)', maxWidth: '60%' }}>
+            <Truck size={14} style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ticket.assignedCrew?.crewName || 'Crew on the way'}</span>
+          </span>
         )}
       </div>
     </div>

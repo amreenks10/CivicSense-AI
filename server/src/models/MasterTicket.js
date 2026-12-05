@@ -4,6 +4,7 @@ const MasterTicketSchema = new mongoose.Schema({
   ticketNumber: { type: String, required: true, unique: true },
   title: { type: String, required: true },
   primaryCategory: { type: String, required: true },
+  city: { type: String, default: '' },
   centroidLocation: {
     type: {
       type: String,
@@ -31,12 +32,14 @@ const MasterTicketSchema = new mongoose.Schema({
   assignedCrew: {
     crewId: { type: String, default: '' },
     crewName: { type: String, default: '' },
+    assignedBy: { type: String, default: '' },
     assignedAt: { type: Date }
   },
   resolutionProof: {
     imageUrl: String,
     resolvedAt: Date,
-    notes: String
+    notes: String,
+    resolvedBy: String
   },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }

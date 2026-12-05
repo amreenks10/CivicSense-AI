@@ -1,91 +1,60 @@
 import React from 'react';
-import { Route, Navigation, Clock, CheckCircle } from 'lucide-react';
+import { Route, Clock, X, Send } from 'lucide-react';
+import { priorityOf } from './SeverityBadge';
 
-export default function RoutePlanner({ routeData, onConfirmDispatch }) {
+export default function RoutePlanner({ routeData, city, onConfirmDispatch, onClose, busy }) {
   if (!routeData) return null;
+  const empty = !routeData.waypoints?.length;
 
   return (
-    <div className="glass-card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <Route color="var(--accent-cyan)" size={24} />
+    <div className="glass-card fade-in" style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <span style={{ width: 36, height: 36, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'rgba(201,242,107,0.1)', border: '1px solid rgba(201,242,107,0.3)' }}>
+            <Route size={18} color="var(--primary)" />
+          </span>
           <div>
-            <h3 style={{ fontSize: '1.1rem', color: '#fff', margin: 0 }}>
-              Dynamic Municipal Dispatch Route
-            </h3>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>
-              Optimized Sequence by Priority Urgency Index (PUI)
-            </p>
+            <h3 style={{ fontSize: '1.05rem' }}>Suggested route{city ? ` · ${city}` : ''}</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Most urgent stops first. The route is drawn on the map.</p>
           </div>
         </div>
-
-        <div style={{ display: 'flex', gap: '1rem', fontSize: '0.85rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-cyan)' }}>
-            <Navigation size={16} />
-            <strong>{routeData.estimatedDistanceKm} km</strong> Total
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-amber)' }}>
-            <Clock size={16} />
-            <strong>{routeData.estimatedTimeMinutes} mins</strong> Est. Time
-          </div>
+        <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+          <span><strong style={{ color: 'var(--text-main)' }}>{routeData.totalStops}</strong> {routeData.totalStops === 1 ? 'stop' : 'stops'}</span>
+          {routeData.estimatedDistanceKm > 0 && <span><strong style={{ color: 'var(--text-main)' }}>{routeData.estimatedDistanceKm}</strong> km</span>}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><Clock size={14} /> ~{routeData.estimatedTimeMinutes} min</span>
+          <button className="btn-ghost" style={{ padding: '0.3rem' }} onClick={onClose} aria-label="Close route"><X size={16} /></button>
         </div>
       </div>
 
-      {/* Stop Sequence List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
-        {routeData.waypoints?.map((stop) => (
-          <div
-            key={stop.ticketId}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: 'rgba(15, 23, 42, 0.6)',
-              padding: '0.75rem 1rem',
-              borderRadius: '10px',
-              border: '1px solid var(--border-glass)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-              <div style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '50%',
-                background: 'var(--primary)',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                {stop.sequenceOrder}
-              </div>
-              <div>
-                <h4 style={{ fontSize: '0.9rem', color: '#fff', margin: 0 }}>
-                  {stop.ticketNumber}: {stop.title}
-                </h4>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-                  {stop.address}
-                </p>
-              </div>
-            </div>
-
-            <div style={{ textAlign: 'right' }}>
-              <span className="badge badge-critical" style={{ fontSize: '0.7rem' }}>
-                PUI: {stop.puiScore}
-              </span>
-            </div>
+      {empty ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No open, unassigned tickets here — nothing to route.</p>
+      ) : (
+        <>
+          <ol style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
+            {routeData.waypoints.map((stop) => {
+              const p = priorityOf(stop.puiScore);
+              return (
+                <li key={stop.ticketId} style={{ display: 'flex', gap: '0.7rem', alignItems: 'center', padding: '0.6rem 0.75rem', borderRadius: 8, background: 'var(--bg-inset)', border: '1px solid var(--border-glass)', minWidth: 0 }}>
+                  <span className="mono" style={{ flexShrink: 0, width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: '0.75rem', fontWeight: 600, background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+                    {stop.sequenceOrder}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stop.title}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-dim)' }}>
+                      <span className="mono">{stop.ticketNumber}</span> · <span style={{ color: p.color }}>{p.label}</span>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button className="btn-primary" onClick={onConfirmDispatch} disabled={busy}>
+              <Send size={16} /> Send route to a crew
+            </button>
           </div>
-        ))}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button className="btn-primary" onClick={onConfirmDispatch}>
-          <CheckCircle size={18} />
-          Confirm Dispatch to Crew Unit-01
-        </button>
-      </div>
+        </>
+      )}
     </div>
   );
 }

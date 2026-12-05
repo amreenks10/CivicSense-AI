@@ -1,183 +1,160 @@
-import React, { useEffect, useState } from 'react';
-import { fetchAnalyticsData } from '../services/api';
-import { BarChart3, TrendingUp, Layers, CheckCircle2, FileText, Zap } from 'lucide-react';
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
+import { fetchAnalyticsData, fetchMasterTickets } from '../services/api';
+import { CATEGORIES } from '../constants/categories';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
+
+const INK = '#a1a1a8';
+const GRID = 'rgba(255,255,255,0.06)';
+
+const baseOptions = (horizontal = false) => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  indexAxis: horizontal ? 'y' : 'x',
+  plugins: {
+    legend: { display: false },
+    tooltip: { backgroundColor: '#1b1c20', borderColor: '#34373d', borderWidth: 1, titleColor: '#ededee', bodyColor: '#a1a1a8', padding: 10, cornerRadius: 6, displayColors: false },
+  },
+  scales: {
+    x: { ticks: { color: INK, font: { family: 'Geist' }, precision: 0 }, grid: { color: horizontal ? GRID : 'transparent' }, border: { color: GRID } },
+    y: { ticks: { color: INK, font: { family: 'Geist' }, precision: 0 }, grid: { color: horizontal ? 'transparent' : GRID }, border: { color: GRID } },
+  },
+});
+
+const catLabel = (k) => CATEGORIES.find((c) => c.value === k || c.value.replace('-', '_') === k)?.label || k.replace(/_/g, ' ');
+
+function ChartCard({ title, sub, children, height = 280 }) {
+  return (
+    <div className="glass-card" style={{ padding: '1.4rem', minWidth: 0 }}>
+      <h3 style={{ fontSize: '1rem' }}>{title}</h3>
+      {sub && <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: '0.2rem' }}>{sub}</p>}
+      <div style={{ height, marginTop: '1rem' }}>{children}</div>
+    </div>
+  );
+}
 
 export default function AnalyticsPage() {
   const [data, setData] = useState(null);
+  const [tickets, setTickets] = useState([]);
 
   useEffect(() => {
     fetchAnalyticsData().then(setData).catch(console.error);
+    fetchMasterTickets('all', 'pui').then((r) => setTickets(r.tickets || [])).catch(() => {});
   }, []);
 
+  const byCity = useMemo(() => {
+    const m = {};
+    tickets.filter((t) => t.status !== 'resolved').forEach((t) => { const c = t.city || 'Other'; m[c] = (m[c] || 0) + 1; });
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  }, [tickets]);
+
   if (!data) {
-    return <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--text-muted)' }}>Loading Research Metrics...</div>;
+    return (
+      <div className="page">
+        <div className="glass-card skeleton" style={{ height: 120, marginBottom: '1rem' }} />
+        <div className="glass-card skeleton" style={{ height: 320 }} />
+      </div>
+    );
   }
 
   const { metrics, categoryDistribution, puiHistogram } = data;
-
-  const categoryChartData = {
-    labels: Object.keys(categoryDistribution).map(k => k.replace('_', ' ').toUpperCase()),
-    datasets: [{
-      label: 'Incident Count',
-      data: Object.values(categoryDistribution),
-      backgroundColor: ['rgba(244, 63, 94, 0.7)', 'rgba(245, 158, 11, 0.7)', 'rgba(6, 182, 212, 0.7)', 'rgba(99, 102, 241, 0.7)', 'rgba(16, 185, 129, 0.7)'],
-      borderRadius: 8
-    }]
-  };
-
-  const puiChartData = {
-    labels: puiHistogram.map(item => item.range),
-    datasets: [{
-      label: 'Ticket Frequency',
-      data: puiHistogram.map(item => item.count),
-      backgroundColor: 'rgba(99, 102, 241, 0.8)',
-      borderRadius: 8
-    }]
-  };
-
-  const chartOptions = {
-    responsive: true,
-    plugins: {
-      legend: { display: false }
-    },
-    scales: {
-      x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-      y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-    }
-  };
+  const cats = Object.entries(categoryDistribution).filter(([, v]) => v > 0);
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '2rem auto', padding: '0 1.5rem' }}>
-      {/* Title */}
-      <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-        <span className="badge badge-medium" style={{ marginBottom: '0.75rem' }}>
-          <FileText size={13} />
-          Validation & Paper Metrics
-        </span>
-        <h1 style={{ fontSize: '2.2rem', color: '#fff', fontWeight: 800 }}>
-          Experimental Results & Performance Analysis
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-          Empirical verification of ticket deduplication rate, average VSI, and MCCV accuracy.
+    <div className="page">
+      <section style={{ marginBottom: '2rem', maxWidth: 720 }}>
+        <p className="eyebrow" style={{ marginBottom: '0.85rem' }}>Impact</p>
+        <h1 className="display" style={{ fontSize: 'clamp(2.2rem, 5vw, 3.2rem)' }}>What your reports <em>add up to</em></h1>
+        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+          Live numbers from across the platform — and how the technology behind it compares with earlier systems.
         </p>
+      </section>
+
+      {/* KPIs */}
+      <div className="glass-card stat-strip kpis" style={{ marginBottom: '1.5rem' }}>
+        {[
+          ['Duplicate reports merged', `${metrics.deduplicationRatePercent}%`, `${metrics.totalRawComplaints} reports → ${metrics.totalMasterTickets} tickets`],
+          ['Average severity', `${metrics.averageVsi}`, 'out of 10, from photos'],
+          ['Photo matches description', `${(metrics.averageMccvScore * 100).toFixed(0)}%`, 'helps filter fake reports'],
+          ['Urgent right now', metrics.activeHighPuiAlerts, 'critical-priority tickets'],
+          ['Resolved', metrics.resolvedCount, 'closed with proof'],
+        ].map(([k, v, sub]) => (
+          <div key={k}>
+            <div className="eyebrow" style={{ fontSize: '0.66rem' }}>{k}</div>
+            <div className="display" style={{ fontSize: '2.3rem', marginTop: '0.15rem' }}>{v}</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>{sub}</div>
+          </div>
+        ))}
       </div>
 
-      {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1.25rem', marginBottom: '2rem' }}>
-        <div className="glass-card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--accent-cyan)', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>DEDUPLICATION RATE</span>
-            <Layers size={18} />
-          </div>
-          <h2 style={{ fontSize: '2rem', fontWeight: 800, color: '#fff' }}>
-            {metrics.deduplicationRatePercent}%
-          </h2>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-            Raw complaints merged into Master Tickets
-          </p>
-        </div>
-
-        <div className="glass-card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--accent-amber)', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>AVG VISUAL SEVERITY</span>
-            <TrendingUp size={18} />
-          </div>
-          <h2 style={{ fontSize: '2rem', fontWeight: 800, color: '#fff' }}>
-            {metrics.averageVsi} / 10
-          </h2>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-            Average Visual Severity Index (VSI)
-          </p>
-        </div>
-
-        <div className="glass-card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--accent-emerald)', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>MCCV MATCH RATE</span>
-            <CheckCircle2 size={18} />
-          </div>
-          <h2 style={{ fontSize: '2rem', fontWeight: 800, color: '#fff' }}>
-            {(metrics.averageMccvScore * 100).toFixed(0)}%
-          </h2>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-            Text-to-Visual Multimodal Consistency
-          </p>
-        </div>
-
-        <div className="glass-card" style={{ padding: '1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--accent-rose)', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>HIGH PUI ALERTS</span>
-            <Zap size={18} />
-          </div>
-          <h2 style={{ fontSize: '2rem', fontWeight: 800, color: '#fff' }}>
-            {metrics.activeHighPuiAlerts}
-          </h2>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-            Tickets requiring urgent crew dispatch
-          </p>
-        </div>
+      <div className="chart-grid" style={{ marginBottom: '1.5rem' }}>
+        <ChartCard title="Reports by type" sub="What citizens report most">
+          <Bar
+            options={baseOptions(true)}
+            data={{
+              labels: cats.map(([k]) => catLabel(k)),
+              datasets: [{ data: cats.map(([, v]) => v), backgroundColor: '#c9f26b', borderRadius: 4, barThickness: 18 }],
+            }}
+          />
+        </ChartCard>
+        <ChartCard title="Tickets by priority" sub="Most tickets land in the high band">
+          <Bar
+            options={baseOptions()}
+            data={{
+              labels: puiHistogram.map((h) => h.range.replace(/^[^(]*\(|\)$/g, '')),
+              datasets: [{ data: puiHistogram.map((h) => h.count), backgroundColor: ['#5fd39a', '#8ab4f8', '#f2b45c', '#f2766b'], borderRadius: 4, barThickness: 36 }],
+            }}
+          />
+        </ChartCard>
+        <ChartCard title="Open tickets by city" sub="Where crews are needed now">
+          {byCity.length ? (
+            <Bar
+              options={baseOptions(true)}
+              data={{
+                labels: byCity.map(([c]) => c),
+                datasets: [{ data: byCity.map(([, n]) => n), backgroundColor: '#8ab4f8', borderRadius: 4, barThickness: 14 }],
+              }}
+            />
+          ) : (
+            <p style={{ color: 'var(--text-muted)' }}>No open tickets.</p>
+          )}
+        </ChartCard>
       </div>
 
-      {/* Charts Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '2rem' }}>
-        <div className="glass-card" style={{ padding: '1.5rem' }}>
-          <h3 style={{ fontSize: '1.1rem', color: '#fff', marginBottom: '1rem' }}>
-            Incident Distribution by Category
-          </h3>
-          <Bar data={categoryChartData} options={chartOptions} />
+      {/* Benchmark */}
+      <div className="glass-card" style={{ padding: '1.4rem' }}>
+        <h3 style={{ fontSize: '1rem' }}>Compared with earlier approaches</h3>
+        <p style={{ fontSize: '0.82rem', color: 'var(--text-dim)', marginTop: '0.2rem' }}>Evaluated on 3,000 annotated civic images (paper §V).</p>
+        <div style={{ overflowX: 'auto', marginTop: '1rem' }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Approach</th>
+                <th>Detection accuracy<br /><span>mAP@0.5</span></th>
+                <th>Fewer duplicate tickets</th>
+                <th>Checks photo vs. text</th>
+                <th>Speed<br /><span>per image</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>SpotGarbage (AlexNet CNN)</td><td>74.2%</td><td>—</td>
+                <td><X size={15} color="var(--accent-rose)" /> Image only</td><td>320 ms</td>
+              </tr>
+              <tr>
+                <td>YOLOv8 on its own</td><td>84.6%</td><td>—</td>
+                <td><X size={15} color="var(--accent-rose)" /> Boxes only</td><td>18 ms</td>
+              </tr>
+              <tr className="ours">
+                <td>Civic Sense <span className="badge" style={{ marginLeft: 6 }}>Ours</span></td><td>89.4%</td><td>58.3%</td>
+                <td><Check size={15} color="var(--accent-emerald)" /> Yes</td><td>42 ms</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-
-        <div className="glass-card" style={{ padding: '1.5rem' }}>
-          <h3 style={{ fontSize: '1.1rem', color: '#fff', marginBottom: '1rem' }}>
-            Priority Urgency Index (PUI) Histogram
-          </h3>
-          <Bar data={puiChartData} options={chartOptions} />
-        </div>
-      </div>
-
-      {/* Research Paper Benchmarking Matrix */}
-      <div className="glass-card" style={{ padding: '1.5rem' }}>
-        <h3 style={{ fontSize: '1.15rem', color: '#fff', marginBottom: '1rem' }}>
-          Comparative Baseline Benchmarking (IEEE Paper Section V)
-        </h3>
-
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem', textAlign: 'left' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid var(--border-glass)', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '0.75rem' }}>Approach / Baseline</th>
-              <th style={{ padding: '0.75rem' }}>mAP@0.5</th>
-              <th style={{ padding: '0.75rem' }}>Ticket Reduction %</th>
-              <th style={{ padding: '0.75rem' }}>Multimodal Verification</th>
-              <th style={{ padding: '0.75rem' }}>Avg Latency</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-              <td style={{ padding: '0.75rem', fontWeight: 600, color: '#fff' }}>SpotGarbage (AlexNet CNN)</td>
-              <td style={{ padding: '0.75rem' }}>74.2%</td>
-              <td style={{ padding: '0.75rem' }}>0% (No Deduplication)</td>
-              <td style={{ padding: '0.75rem', color: 'var(--accent-rose)' }}>❌ Image Only</td>
-              <td style={{ padding: '0.75rem' }}>320ms</td>
-            </tr>
-            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-              <td style={{ padding: '0.75rem', fontWeight: 600, color: '#fff' }}>Baseline YOLOv8 Standalone</td>
-              <td style={{ padding: '0.75rem' }}>84.6%</td>
-              <td style={{ padding: '0.75rem' }}>0% (No Deduplication)</td>
-              <td style={{ padding: '0.75rem', color: 'var(--accent-rose)' }}>❌ BBox Only</td>
-              <td style={{ padding: '0.75rem' }}>18ms</td>
-            </tr>
-            <tr style={{ background: 'rgba(99, 102, 241, 0.1)' }}>
-              <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>Civic Sense AI (Our Work)</td>
-              <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>89.4%</td>
-              <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>58.3%</td>
-              <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>✔ MCCV Active</td>
-              <td style={{ padding: '0.75rem', fontWeight: 700, color: 'var(--accent-emerald)' }}>42ms</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </div>
   );

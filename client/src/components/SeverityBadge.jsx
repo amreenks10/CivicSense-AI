@@ -1,40 +1,25 @@
 import React from 'react';
 import { AlertTriangle, AlertCircle, Info, CheckCircle2 } from 'lucide-react';
 
-export default function SeverityBadge({ score, label, type = 'pui' }) {
-  let badgeClass = 'badge-low';
-  let Icon = CheckCircle2;
-  let text = label || `PUI: ${score}`;
+// Priority Urgency Index (PUI) bands, in plain words.
+export const priorityOf = (pui = 0) => {
+  if (pui >= 20) return { key: 'critical', label: 'Critical', color: '#f2766b', badge: 'badge-critical', Icon: AlertTriangle };
+  if (pui >= 12) return { key: 'high', label: 'High', color: '#f2b45c', badge: 'badge-high', Icon: AlertCircle };
+  if (pui >= 6) return { key: 'moderate', label: 'Moderate', color: '#8ab4f8', badge: 'badge-medium', Icon: Info };
+  return { key: 'low', label: 'Low', color: '#5fd39a', badge: 'badge-low', Icon: CheckCircle2 };
+};
 
-  if (type === 'pui') {
-    if (score >= 20.0) {
-      badgeClass = 'badge-critical';
-      Icon = AlertTriangle;
-      text = label || `CRITICAL PUI (${score})`;
-    } else if (score >= 12.0) {
-      badgeClass = 'badge-high';
-      Icon = AlertCircle;
-      text = label || `HIGH URGENCY (${score})`;
-    } else if (score >= 6.0) {
-      badgeClass = 'badge-medium';
-      Icon = Info;
-      text = label || `MODERATE (${score})`;
-    } else {
-      badgeClass = 'badge-low';
-      Icon = CheckCircle2;
-      text = label || `LOW PRIORITY (${score})`;
-    }
-  } else if (type === 'vsi') {
-    text = `VSI Score: ${score}/10`;
-    if (score >= 7.5) badgeClass = 'badge-critical';
-    else if (score >= 5.0) badgeClass = 'badge-high';
-    else badgeClass = 'badge-medium';
+export default function SeverityBadge({ score = 0, label, type = 'pui' }) {
+  if (type === 'vsi') {
+    const badge = score >= 7.5 ? 'badge-critical' : score >= 5 ? 'badge-high' : 'badge-medium';
+    return <span className={`badge ${badge}`}>Severity {Number(score).toFixed(1)}/10</span>;
   }
-
+  const p = priorityOf(score);
   return (
-    <span className={`badge ${badgeClass}`}>
-      <Icon size={12} />
-      {text}
+    <span className={`badge ${p.badge}`} title={`Priority Urgency Index: ${score}`}>
+      <p.Icon size={12} />
+      {label || p.label}
+      <span className="mono" style={{ opacity: 0.75 }}>{Number(score).toFixed(1)}</span>
     </span>
   );
 }

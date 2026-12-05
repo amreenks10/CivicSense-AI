@@ -30,7 +30,9 @@ const ComplaintSchema = new mongoose.Schema({
     vsiScore: { type: Number, default: 0 },         // Visual Severity Index (0 - 10)
     mccvScore: { type: Number, default: 1.0 },       // Multimodal Cross-Consistency Score (0 - 1)
     priorityIndex: { type: Number, default: 0 },    // PUI
-    maskUrl: { type: String, default: '' }
+    maskUrl: { type: String, default: '' },
+    source: { type: String, enum: ['ai', 'estimate'], default: 'ai' },
+    frameResolution: [Number]
   },
   status: {
     type: String,

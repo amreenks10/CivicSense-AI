@@ -2,12 +2,13 @@ const Complaint = require('../models/Complaint');
 const MasterTicket = require('../models/MasterTicket');
 const { analyzeImageAndText } = require('./aiBridge');
 const path = require('path');
+const { buildDemoTickets } = require('../data/demoTickets');
 
 // In-memory dataset fallback for standalone operation without local MongoDB
 const inMemoryComplaints = [];
 const inMemoryMasterTickets = [];
 let complaintIdCounter = 1;
-let ticketIdCounter = 101;
+let ticketIdCounter = 201; // demo tickets use 101–110
 
 // Haversine distance calculator in meters between two [lng, lat] pairs
 function getHaversineDistanceMeters([lng1, lat1], [lng2, lat2]) {
@@ -26,20 +27,25 @@ function getHaversineDistanceMeters([lng1, lat1], [lng2, lat2]) {
  */
 exports.createComplaint = async (req, res) => {
   try {
-    const { title, description, category, longitude, latitude, address, reportedBy } = req.body;
+    const { title, description, category, longitude, latitude, address, city, reportedBy } = req.body;
     
     if (!req.file) {
       return res.status(400).json({ error: 'An image submission is required.' });
     }
 
-    const lng = parseFloat(longitude) || 77.5946; // Default to Bangalore center if not provided
-    const lat = parseFloat(latitude) || 12.9716;
+    const lng = parseFloat(longitude);
+    const lat = parseFloat(latitude);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: 'A valid location is required. Pick an address or use your current location.' });
+    }
     const imageUrl = `/uploads/${req.file.filename}`;
     const imagePath = req.file.path;
 
     // 1. Analyze via AI Microservice
     const aiResult = await analyzeImageAndText(imagePath, description, category);
 
+    // 'ai' = real Python vision service; 'estimate' = Node heuristic used when that service is down.
+    const analysisSource = aiResult.mode === 'heuristic_fallback' ? 'estimate' : 'ai';
     const vsiScore = aiResult.vsiScore || 5.0;
     const mccvScore = aiResult.mccvScore || 0.85;
     const priorityIndex = aiResult.priorityIndex || (vsiScore * mccvScore);
@@ -93,7 +99,9 @@ exports.createComplaint = async (req, res) => {
           vsiScore,
           mccvScore,
           priorityIndex,
-          maskUrl: aiResult.maskUrl || null
+          maskUrl: aiResult.maskUrl || null,
+            source: analysisSource,
+            frameResolution: aiResult.frameResolution || null
         },
         status: 'deduplicated',
         masterTicketId: masterTicket._id,
@@ -117,10 +125,11 @@ exports.createComplaint = async (req, res) => {
       // Create new Master Ticket
       const ticketNum = `TKT-${ticketIdCounter++}`;
       const newMasterTicketData = {
-        _id: `tkt_${ticketIdCounter}`,
+        _id: `tkt_${ticketNum.slice(4)}`,
         ticketNumber: ticketNum,
         title: title || `${(category || 'Civic Issue').replace('_', ' ').toUpperCase()} Incident`,
         primaryCategory: category || 'other',
+        city: city || '',
         centroidLocation: { type: 'Point', coordinates: [lng, lat], address: address || 'Cluster Location' },
         complaintIds: [],
         incidentCount: 1,
@@ -146,7 +155,9 @@ exports.createComplaint = async (req, res) => {
             vsiScore,
             mccvScore,
             priorityIndex,
-            maskUrl: aiResult.maskUrl || null
+            maskUrl: aiResult.maskUrl || null,
+            source: analysisSource,
+            frameResolution: aiResult.frameResolution || null
           },
           status: 'pending',
           masterTicketId: mongoMaster._id,
@@ -172,7 +183,9 @@ exports.createComplaint = async (req, res) => {
             vsiScore,
             mccvScore,
             priorityIndex,
-            maskUrl: aiResult.maskUrl || null
+            maskUrl: aiResult.maskUrl || null,
+            source: analysisSource,
+            frameResolution: aiResult.frameResolution || null
           },
           status: 'pending',
           masterTicketId: masterTicket._id,
@@ -215,62 +228,7 @@ exports.getAllComplaints = async (req, res) => {
 exports.seedSampleData = () => {
   if (inMemoryMasterTickets.length > 0) return;
 
-  const sampleTickets = [
-    {
-      _id: 'tkt_101',
-      ticketNumber: 'TKT-101',
-      title: 'OVERFLOWING DUMPSTER - MG ROAD INTERSECTION',
-      primaryCategory: 'overflowing_bin',
-      centroidLocation: { type: 'Point', coordinates: [77.5946, 12.9716], address: 'MG Road Metro Station, Bangalore' },
-      complaintIds: ['cmp_1', 'cmp_2', 'cmp_3', 'cmp_4'],
-      incidentCount: 14,
-      averageVsi: 8.4,
-      overallPui: 24.2,
-      status: 'unassigned',
-      createdAt: new Date(Date.now() - 3600000 * 5)
-    },
-    {
-      _id: 'tkt_102',
-      ticketNumber: 'TKT-102',
-      title: 'CONSTRUCTION DEBRIS BLOCKING SIDEWALK',
-      primaryCategory: 'construction_debris',
-      centroidLocation: { type: 'Point', coordinates: [77.6092, 12.9352], address: 'Koramangala 5th Block, Bangalore' },
-      complaintIds: ['cmp_5', 'cmp_6'],
-      incidentCount: 6,
-      averageVsi: 6.8,
-      overallPui: 15.3,
-      status: 'in_progress',
-      assignedCrew: { crewId: 'CREW-04', crewName: 'South Zone Sanitation Crew 4', assignedAt: new Date() },
-      createdAt: new Date(Date.now() - 3600000 * 12)
-    },
-    {
-      _id: 'tkt_103',
-      ticketNumber: 'TKT-103',
-      title: 'ILLEGAL ELECTRONIC WASTE DUMP',
-      primaryCategory: 'hazardous_e-waste',
-      centroidLocation: { type: 'Point', coordinates: [77.6387, 12.9784], address: 'Indiranagar 100ft Road, Bangalore' },
-      complaintIds: ['cmp_7', 'cmp_8', 'cmp_9'],
-      incidentCount: 9,
-      averageVsi: 9.1,
-      overallPui: 28.7,
-      status: 'unassigned',
-      createdAt: new Date(Date.now() - 3600000 * 2)
-    },
-    {
-      _id: 'tkt_104',
-      ticketNumber: 'TKT-104',
-      title: 'PLASTIC LITTER ACCUMULATION NEAR LAKE',
-      primaryCategory: 'litter_plastic',
-      centroidLocation: { type: 'Point', coordinates: [77.5802, 12.9248], address: 'Lalbagh West Gate, Bangalore' },
-      complaintIds: ['cmp_10'],
-      incidentCount: 2,
-      averageVsi: 4.5,
-      overallPui: 7.6,
-      status: 'resolved',
-      resolutionProof: { imageUrl: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b', resolvedAt: new Date(), notes: 'Cleared by eco-patrol' },
-      createdAt: new Date(Date.now() - 3600000 * 24)
-    }
-  ];
+  const sampleTickets = buildDemoTickets();
 
   inMemoryMasterTickets.push(...sampleTickets);
 };

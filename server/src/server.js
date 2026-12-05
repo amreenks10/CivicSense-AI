@@ -40,7 +40,11 @@ app.get('/health', (req, res) => {
 // Database Connection with Fallback
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/civicsense_ai';
 
-mongoose.connect(MONGODB_URI)
+// Don't queue queries while MongoDB is unreachable — fail fast so controllers
+// fall back to the in-memory store immediately (otherwise each request hangs ~10 s).
+mongoose.set('bufferCommands', false);
+
+mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 })
   .then(() => {
     console.log('[MongoDB] Connected successfully to', MONGODB_URI);
   })

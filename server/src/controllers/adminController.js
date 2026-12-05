@@ -57,6 +57,8 @@ exports.getHeatmapData = async (req, res) => {
       ticketNumber: ticket.ticketNumber,
       title: ticket.title,
       category: ticket.primaryCategory,
+      city: ticket.city || '',
+      status: ticket.status,
       lat: ticket.centroidLocation.coordinates[1],
       lng: ticket.centroidLocation.coordinates[0],
       weight: ticket.overallPui,
@@ -76,7 +78,7 @@ exports.getHeatmapData = async (req, res) => {
  */
 exports.assignCrew = async (req, res) => {
   try {
-    const { ticketId, crewId, crewName } = req.body;
+    const { ticketId, crewId, crewName, assignedBy } = req.body;
     let ticket = inMemoryMasterTickets.find(t => t._id === ticketId || t.ticketNumber === ticketId);
     
     if (ticket) {
@@ -84,6 +86,7 @@ exports.assignCrew = async (req, res) => {
       ticket.assignedCrew = {
         crewId: crewId || 'CREW-ALPHA',
         crewName: crewName || 'Sanitation Dispatch 1',
+        assignedBy: assignedBy || '',
         assignedAt: new Date()
       };
       ticket.updatedAt = new Date();
@@ -97,6 +100,7 @@ exports.assignCrew = async (req, res) => {
         mongoTicket.assignedCrew = {
           crewId: crewId || 'CREW-ALPHA',
           crewName: crewName || 'Sanitation Dispatch 1',
+          assignedBy: assignedBy || '',
           assignedAt: new Date()
         };
         mongoTicket.updatedAt = new Date();
@@ -108,6 +112,133 @@ exports.assignCrew = async (req, res) => {
     res.status(404).json({ error: 'Master Ticket not found.' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to assign crew.' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Shared helpers for the public (citizen-facing) endpoints
+// ---------------------------------------------------------------------------
+const toRad = (d) => (d * Math.PI) / 180;
+const distanceKm = ([lng1, lat1], [lng2, lat2]) => {
+  const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+// Only fields that are safe to show citizens (no internal scoring details).
+const publicTicket = (t) => ({
+  _id: t._id,
+  ticketNumber: t.ticketNumber,
+  title: t.title,
+  city: t.city || '',
+  category: t.primaryCategory,
+  address: t.centroidLocation?.address || '',
+  coordinates: t.centroidLocation?.coordinates || null,
+  status: t.status,
+  incidentCount: t.incidentCount,
+  priority: t.overallPui,
+  crewName: t.assignedCrew?.crewName || '',
+  assignedAt: t.assignedCrew?.assignedAt || null,
+  resolvedAt: t.resolutionProof?.resolvedAt || null,
+  resolutionNotes: t.resolutionProof?.notes || '',
+  createdAt: t.createdAt
+});
+
+const findTicket = async (key) => {
+  const k = String(key || '').trim();
+  const upper = k.toUpperCase();
+  let ticket = inMemoryMasterTickets.find(t => t._id === k || t.ticketNumber === upper);
+  if (!ticket) {
+    try { ticket = await MasterTicket.findOne({ ticketNumber: upper }); } catch (e) {}
+  }
+  return ticket || null;
+};
+
+/**
+ * POST /api/admin/resolve - Staff mark a master ticket as fixed (with an optional note)
+ */
+exports.resolveTicket = async (req, res) => {
+  try {
+    const { ticketId, notes, resolvedBy } = req.body;
+    const proof = { resolvedAt: new Date(), notes: notes || '', resolvedBy: resolvedBy || '' };
+    const ticket = await findTicket(ticketId);
+    if (!ticket) return res.status(404).json({ error: 'Master Ticket not found.' });
+
+    ticket.status = 'resolved';
+    ticket.resolutionProof = { ...(ticket.resolutionProof || {}), ...proof };
+    ticket.updatedAt = new Date();
+    if (typeof ticket.save === 'function') {
+      await ticket.save();
+      try { await Complaint.updateMany({ masterTicketId: ticket._id }, { status: 'resolved' }); } catch (e) {}
+    } else {
+      inMemoryComplaints.filter(c => c.masterTicketId === ticket._id).forEach(c => { c.status = 'resolved'; });
+    }
+    res.json({ success: true, message: `Ticket ${ticket.ticketNumber} marked as resolved.`, ticket });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to resolve ticket.' });
+  }
+};
+
+/**
+ * GET /api/track/:ticketNumber - Citizens look up the status of a report
+ */
+exports.trackTicket = async (req, res) => {
+  try {
+    const ticket = await findTicket(req.params.ticketNumber);
+    if (!ticket) return res.status(404).json({ error: `No report found with reference ${String(req.params.ticketNumber).toUpperCase()}.` });
+    res.json({ success: true, ticket: publicTicket(ticket) });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to look up report.' });
+  }
+};
+
+/**
+ * GET /api/nearby?lat=&lng=&radiusKm= - Reported issues, nearest first (all if no location)
+ */
+exports.getNearby = async (req, res) => {
+  try {
+    let tickets = [];
+    try {
+      tickets = await MasterTicket.find({});
+    } catch (e) {
+      tickets = inMemoryMasterTickets;
+    }
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    const radiusKm = parseFloat(req.query.radiusKm) || 10;
+    let list = tickets.map(publicTicket);
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      list = list
+        .map(t => ({ ...t, distanceKm: t.coordinates ? +distanceKm([lng, lat], t.coordinates).toFixed(2) : null }))
+        .filter(t => t.distanceKm !== null && t.distanceKm <= radiusKm)
+        .sort((a, b) => a.distanceKm - b.distanceKm);
+    } else {
+      list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    }
+    res.json({ success: true, count: list.length, tickets: list });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to load nearby issues.' });
+  }
+};
+
+/**
+ * POST /api/track/:ticketNumber/confirm - "I see this too": another citizen confirms an
+ * existing issue. Raises the recurrence count (CRF) and recomputes priority:
+ * PUI = VSI × (1 + ln(CRF)) × MCCV  (MCCV assumed 1.0 for a confirmation).
+ */
+exports.confirmTicket = async (req, res) => {
+  try {
+    const ticket = await findTicket(req.params.ticketNumber);
+    if (!ticket) return res.status(404).json({ error: 'Report not found.' });
+    if (ticket.status === 'resolved') return res.status(409).json({ error: 'This issue has already been fixed.' });
+
+    ticket.incidentCount = (ticket.incidentCount || 1) + 1;
+    ticket.overallPui = parseFloat(((ticket.averageVsi || 5) * (1 + Math.log(ticket.incidentCount))).toFixed(2));
+    ticket.updatedAt = new Date();
+    if (typeof ticket.save === 'function') await ticket.save();
+    res.json({ success: true, ticket: publicTicket(ticket) });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to confirm report.' });
   }
 };
 
@@ -128,7 +259,14 @@ exports.optimizeRoute = async (req, res) => {
     // Sort by Priority Urgency Index (PUI) descending to prioritize critical hazards
     ticketsToVisit.sort((a, b) => b.overallPui - a.overallPui);
 
-    const depot = startLocation || { lat: 12.9716, lng: 77.5946, address: 'Central Municipal Depot' };
+    // Without an explicit start point, start from the centre of the stops being visited.
+    const depot = startLocation || (ticketsToVisit.length
+      ? {
+          lat: ticketsToVisit.reduce((s, t) => s + t.centroidLocation.coordinates[1], 0) / ticketsToVisit.length,
+          lng: ticketsToVisit.reduce((s, t) => s + t.centroidLocation.coordinates[0], 0) / ticketsToVisit.length,
+          address: 'Ward depot',
+        }
+      : null);
 
     const routeWaypoints = ticketsToVisit.map((ticket, index) => ({
       sequenceOrder: index + 1,
@@ -138,18 +276,31 @@ exports.optimizeRoute = async (req, res) => {
       puiScore: ticket.overallPui,
       category: ticket.primaryCategory,
       coordinates: ticket.centroidLocation.coordinates,
-      address: ticket.centroidLocation.address
+      address: ticket.centroidLocation.address,
+      city: ticket.city || ''
     }));
 
-    const estimatedTotalKm = (ticketsToVisit.length * 4.2).toFixed(1);
-    const estimatedTimeMins = (ticketsToVisit.length * 18).toFixed(0);
+    // Road distance ≈ 1.3 × straight-line distance; 20 km/h city driving + 10 min per stop.
+    const haversineKm = ([lng1, lat1], [lng2, lat2]) => {
+      const r = (d) => (d * Math.PI) / 180;
+      const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+    let km = 0;
+    let prev = depot ? [depot.lng, depot.lat] : null;
+    for (const wp of routeWaypoints) {
+      if (prev) km += haversineKm(prev, wp.coordinates) * 1.3;
+      prev = wp.coordinates;
+    }
+    const estimatedTotalKm = km.toFixed(1);
+    const estimatedTimeMins = Math.round((km / 20) * 60 + routeWaypoints.length * 10);
 
     res.json({
       success: true,
       depot,
       totalStops: routeWaypoints.length,
       estimatedDistanceKm: parseFloat(estimatedTotalKm),
-      estimatedTimeMinutes: parseInt(estimatedTimeMins, 10),
+      estimatedTimeMinutes: estimatedTimeMins,
       waypoints: routeWaypoints
     });
   } catch (error) {
