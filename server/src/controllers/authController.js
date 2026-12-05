@@ -68,8 +68,22 @@ exports.login = async (req, res) => {
 /** GET /api/auth/me */
 exports.me = (req, res) => res.json({ success: true, user: req.user });
 
-/** Create the municipal staff account on startup if it doesn't exist yet. */
+/** Demo citizen account for presentations (override with DEMO_EMAIL / DEMO_PASSWORD). */
+const ensureDemoCitizen = async () => {
+  const email = (process.env.DEMO_EMAIL || 'user123@gmail.com').toLowerCase();
+  const password = process.env.DEMO_PASSWORD || '123456';
+  try {
+    if (await users.findByEmail(email)) return;
+    await users.create({ name: process.env.DEMO_NAME || 'Demo User', email, passwordHash: await hashPassword(password), role: 'citizen' });
+    console.log(`[auth] Demo citizen account created: ${email}`);
+  } catch (err) {
+    console.warn('[auth] Could not create demo account:', err.message);
+  }
+};
+
+/** Create the municipal staff account (and the demo citizen) on startup if they don't exist yet. */
 exports.ensureStaffAccount = async () => {
+  await ensureDemoCitizen();
   const email = (process.env.STAFF_EMAIL || 'staff@civicsense.demo').toLowerCase();
   const password = process.env.STAFF_PASSWORD || 'CivicStaff@2026';
   try {

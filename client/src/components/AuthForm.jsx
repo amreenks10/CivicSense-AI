@@ -6,11 +6,16 @@ import { signIn, signUp, authErrorMessage } from '../services/auth';
  * Sign-in / create-account form.
  * mode: 'citizen' (sign in or sign up) | 'staff' (sign in only — staff accounts are issued by the city)
  */
+// Demo account (created by the server on startup) — pre-filled on the citizen sign-in form.
+export const DEMO_EMAIL = 'user123@gmail.com';
+export const DEMO_PASSWORD = '123456';
+
 export default function AuthForm({ mode = 'citizen', initial = 'signin', onDone, onViewChange }) {
   const [view, setView] = useState(mode === 'staff' ? 'signin' : initial);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const demo = mode === 'citizen' && initial === 'signin';
+  const [email, setEmail] = useState(demo ? DEMO_EMAIL : '');
+  const [password, setPassword] = useState(demo ? DEMO_PASSWORD : '');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -32,7 +37,14 @@ export default function AuthForm({ mode = 'citizen', initial = 'signin', onDone,
     }
   };
 
-  const switchTo = (v) => { setView(v); setError(null); onViewChange?.(v); };
+  const switchTo = (v) => {
+    setView(v);
+    setError(null);
+    onViewChange?.(v);
+    // Start a new account with empty fields; going back to sign-in restores the demo login.
+    setEmail(v === 'signup' ? '' : DEMO_EMAIL);
+    setPassword(v === 'signup' ? '' : DEMO_PASSWORD);
+  };
 
   return (
     <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
