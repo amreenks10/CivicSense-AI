@@ -90,7 +90,7 @@ export const fetchMasterTickets = async (status = 'all', sortBy = 'pui') => {
       const mockTickets = getDemoTickets()
         .filter((t) => status === 'all' || t.status === status)
         .sort(sorters[sortBy] || sorters.pui);
-      return { success: true, count: mockTickets.length, tickets: mockTickets };
+      return { success: true, offline: true, count: mockTickets.length, tickets: mockTickets };
     }
   }
 };
@@ -294,3 +294,12 @@ export const resolveTicket = async (ticketId, notes, resolvedBy) => {
 /** The signed-in citizen's reports, stored on their account (works across devices). */
 export const fetchMyAccountReports = async () =>
   (await tryBoth((base) => axios.get(`${base}/my/reports`, { timeout: 5000 }))).data.reports || [];
+
+/** Withdraw one of the signed-in citizen's reports. A report the server no longer has counts as removed. */
+export const deleteMyAccountReport = async (id) => {
+  try {
+    await tryBoth((base) => axios.delete(`${base}/my/reports/${encodeURIComponent(id)}`, { timeout: 5000 }));
+  } catch (e) {
+    if (e?.response?.status !== 404) throw e;
+  }
+};

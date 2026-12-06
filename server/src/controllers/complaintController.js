@@ -295,6 +295,45 @@ exports.seedSampleData = () => {
 };
 
 /**
+ * DELETE /api/my/reports/:id - A citizen withdraws one of their own reports.
+ * The report is taken off its ticket. A ticket left with no reports is deleted while nobody is
+ * working on it yet; once a crew is assigned or it's fixed, the ticket stays for the city's records.
+ */
+exports.deleteMyReport = async (req, res) => {
+  const id = String(req.params.id);
+  const uid = req.user.id;
+  try {
+    if (dbReady()) {
+      const c = await Complaint.findOne({ _id: id, reporterId: uid });
+      if (!c) return res.status(404).json({ error: 'Report not found.' });
+      await Complaint.deleteOne({ _id: id });
+      const t = await MasterTicket.findById(c.masterTicketId);
+      if (t) {
+        t.complaintIds = t.complaintIds.filter((x) => String(x) !== id);
+        t.incidentCount = Math.max(0, (t.incidentCount || 1) - 1);
+        if (t.incidentCount === 0 && t.status === 'unassigned') await MasterTicket.deleteOne({ _id: t._id });
+        else { t.updatedAt = new Date(); await t.save(); }
+      }
+    } else {
+      const i = inMemoryComplaints.findIndex((c) => String(c._id) === id && c.reporterId === uid);
+      if (i === -1) return res.status(404).json({ error: 'Report not found.' });
+      const [c] = inMemoryComplaints.splice(i, 1);
+      const ti = inMemoryMasterTickets.findIndex((t) => String(t._id) === String(c.masterTicketId));
+      if (ti !== -1) {
+        const t = inMemoryMasterTickets[ti];
+        t.complaintIds = (t.complaintIds || []).filter((x) => String(x) !== id);
+        t.incidentCount = Math.max(0, (t.incidentCount || 1) - 1);
+        if (t.incidentCount === 0 && t.status === 'unassigned') inMemoryMasterTickets.splice(ti, 1);
+      }
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[reports] delete failed:', err.message);
+    res.status(500).json({ error: 'Could not remove the report. Please try again.' });
+  }
+};
+
+/**
  * Called once MongoDB is connected: load the demo tickets into the database the first time,
  * then stop using the in-memory store so every read and write goes to MongoDB.
  */

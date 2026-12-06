@@ -69,7 +69,7 @@ export default function AuthPage({ onSignedIn }) {
                 : 'Sign in to report issues and track your reports.'}
           </p>
 
-          <AuthForm mode={audience} initial="signin" onViewChange={setView} onDone={onSignedIn} />
+          <AuthForm key={audience} mode={audience} initial="signin" onViewChange={setView} onDone={onSignedIn} />
 
           <p className="auth-legal">
             By continuing you agree to use Civic Sense to report genuine civic issues. Your email is never shown to other citizens.

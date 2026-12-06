@@ -89,6 +89,7 @@ const errorText = (e, fallback) => e?.response?.data?.error || fallback;
 function Dispatch({ onNavigate, user }) {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [city, setCity] = useState(ALL);
   const [status, setStatus] = useState('open');
   const [sortBy, setSortBy] = useState('pui');
@@ -102,19 +103,27 @@ function Dispatch({ onNavigate, user }) {
   const [toast, setToast] = useState(null);
   const clearToast = useCallback(() => setToast(null), []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     try {
       const res = await fetchMasterTickets('all', 'pui');
       setTickets(res.tickets || []);
+      setOffline(!!res.offline);
     } catch {
-      setToast({ kind: 'error', text: 'Could not load tickets.' });
+      if (!quiet) setToast({ kind: 'error', text: 'Could not load tickets.' });
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  // New citizen reports appear without a manual refresh: reload every 20 s and when the tab regains focus.
+  useEffect(() => {
+    load();
+    const tick = () => { if (document.visibilityState === 'visible') load({ quiet: true }); };
+    const timer = setInterval(tick, 20000);
+    window.addEventListener('focus', tick);
+    return () => { clearInterval(timer); window.removeEventListener('focus', tick); };
+  }, [load]);
 
   const cities = useMemo(() => {
     const counts = {};
@@ -210,6 +219,12 @@ function Dispatch({ onNavigate, user }) {
         <button className="btn-ghost" onClick={signOut}>Sign out</button>
       </div>
 
+      {offline && (
+        <div role="alert" style={{ background: '#fff4e5', border: '1px solid #f5c27a', color: '#7a4b00', borderRadius: 12, padding: '0.75rem 1rem', marginBottom: '1.25rem', fontSize: '0.9rem' }}>
+          <strong>Server not reachable — showing sample tickets only.</strong> Real citizen reports will appear once the backend (and MongoDB) are running. This page retries every 20 seconds.
+        </div>
+      )}
+
       {/* Header */}
       <section style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '1.5rem', flexWrap: 'wrap', marginBottom: '1.75rem' }}>
         <div>
@@ -220,7 +235,7 @@ function Dispatch({ onNavigate, user }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button className="btn-secondary" onClick={load} disabled={loading}>
+          <button className="btn-secondary" onClick={() => load()} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'spin' : ''} /> Refresh
           </button>
           <button

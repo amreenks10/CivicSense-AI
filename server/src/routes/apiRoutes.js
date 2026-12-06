@@ -33,6 +33,7 @@ router.get('/auth/me', requireAuth, authController.me);
 // Citizen Complaints Routes (signed-in citizens only)
 router.post('/complaints', requireAuth, upload.single('image'), complaintController.createComplaint);
 router.get('/my/reports', requireAuth, complaintController.getMyReports);
+router.delete('/my/reports/:id', requireAuth, complaintController.deleteMyReport);
 router.get('/complaints', requireStaff, complaintController.getAllComplaints);
 
 // Public citizen routes

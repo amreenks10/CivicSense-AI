@@ -84,12 +84,12 @@ const ensureDemoCitizen = async () => {
 /** Create the municipal staff account (and the demo citizen) on startup if they don't exist yet. */
 exports.ensureStaffAccount = async () => {
   await ensureDemoCitizen();
-  const email = (process.env.STAFF_EMAIL || 'staff@civicsense.demo').toLowerCase();
-  const password = process.env.STAFF_PASSWORD || 'CivicStaff@2026';
+  const email = (process.env.STAFF_EMAIL || 'staff123@gmail.com').toLowerCase();
+  const password = process.env.STAFF_PASSWORD || '123456';
   try {
     if (await users.findByEmail(email)) return;
     await users.create({ name: process.env.STAFF_NAME || 'Ward Officer', email, passwordHash: await hashPassword(password), role: 'staff' });
-    console.log(`[auth] Staff account created: ${email} (password from STAFF_PASSWORD, default "CivicStaff@2026")`);
+    console.log(`[auth] Staff account created: ${email} (password from STAFF_PASSWORD, default "123456")`);
   } catch (err) {
     console.warn('[auth] Could not create staff account:', err.message);
   }

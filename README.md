@@ -1,17 +1,17 @@
-# Civic Sense AI
+# CivicSense AI
 
 [![Research Target](https://img.shields.io/badge/Paper_Target-IEEE_Access-blue.svg)]()
 [![Tech Stack](https://img.shields.io/badge/Stack-React_|_Node.js_|_Express_|_MongoDB_|_Python_|_YOLOv8_|_OpenCV-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Setup Guide](https://img.shields.io/badge/Docs-Setup_Guide-orange.svg)](./SETUP.md)
 
-**Civic Sense AI** is a final-year CSE capstone and publication-grade research platform designed to automate urban civic issue detection, visual severity quantization, spatio-temporal complaint deduplication, and priority municipal dispatch routing.
+**CivicSense AI** is a final-year CSE capstone and publication-grade research platform designed to automate urban civic issue detection, visual severity quantization, spatio-temporal complaint deduplication, and priority municipal dispatch routing.
 
 ---
 
 ## 🏛️ System Architecture
 
-![Civic Sense AI System Architecture](./docs/architecture.png)
+![CivicSense AI System Architecture](./docs/architecture.png)
 
 *Three-tier microservices architecture: React frontend → Node.js REST gateway → Python AI engine (YOLOv8 + DBSCAN + TF-IDF)*
 
@@ -110,8 +110,8 @@ Visit **http://localhost:3000** in your web browser!
 ### 4. Accounts
 - **Citizens** create a free account from the website (*Sign in → Create a free account*). Signing in is required to send a report; reports are stored on the account and show up in **My reports** on any device.
 - **Municipal staff** sign in through the staff portal (footer link, or `/#staff`). The demo staff account is created on first start:
-  - Email: `staff@civicsense.demo`
-  - Password: `CivicStaff@2026`
+  - Email: `staff123@gmail.com`
+  - Password: `123456`
 
   Change these with `STAFF_EMAIL` / `STAFF_PASSWORD` in `server/.env` (see `server/.env.example`).
 - Passwords are hashed with scrypt; logins use signed tokens (JWT, 7-day expiry). Accounts live in MongoDB, or in `server/data/users.json` when MongoDB isn't running.

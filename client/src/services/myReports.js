@@ -1,4 +1,4 @@
-import { trackReport, fetchMyAccountReports } from './api';
+import { trackReport, fetchMyAccountReports, deleteMyAccountReport } from './api';
 import { getUser, onAuthChange } from './auth';
 
 // Reports submitted from this browser are remembered locally so a citizen can
@@ -78,7 +78,12 @@ export const onMyReportsChange = (handler) => {
   };
 };
 
-export const removeMyReport = (id) => write(read().filter((r) => r.id !== id));
+/** Remove a report. Reports sent from this account are withdrawn on the server too, so they don't come back. */
+export const removeMyReport = async (id) => {
+  const report = read().find((r) => r.id === id);
+  if (report?.serverId && !report.offline) await deleteMyAccountReport(report.serverId);
+  write(read().filter((r) => r.id !== id));
+};
 
 /** Downscale an image (File or data URL) into a small JPEG data URL for the report history. */
 export const makeThumbnail = (source, size = 240) =>

@@ -9,13 +9,17 @@ import { signIn, signUp, authErrorMessage } from '../services/auth';
 // Demo account (created by the server on startup) — pre-filled on the citizen sign-in form.
 export const DEMO_EMAIL = 'user123@gmail.com';
 export const DEMO_PASSWORD = '123456';
+export const STAFF_DEMO_EMAIL = 'staff123@gmail.com';
+export const STAFF_DEMO_PASSWORD = '123456';
 
 export default function AuthForm({ mode = 'citizen', initial = 'signin', onDone, onViewChange }) {
   const [view, setView] = useState(mode === 'staff' ? 'signin' : initial);
   const [name, setName] = useState('');
-  const demo = mode === 'citizen' && initial === 'signin';
-  const [email, setEmail] = useState(demo ? DEMO_EMAIL : '');
-  const [password, setPassword] = useState(demo ? DEMO_PASSWORD : '');
+  const demo = mode === 'staff' || initial === 'signin';
+  const demoEmail = mode === 'staff' ? STAFF_DEMO_EMAIL : DEMO_EMAIL;
+  const demoPassword = mode === 'staff' ? STAFF_DEMO_PASSWORD : DEMO_PASSWORD;
+  const [email, setEmail] = useState(demo ? demoEmail : '');
+  const [password, setPassword] = useState(demo ? demoPassword : '');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -42,8 +46,8 @@ export default function AuthForm({ mode = 'citizen', initial = 'signin', onDone,
     setError(null);
     onViewChange?.(v);
     // Start a new account with empty fields; going back to sign-in restores the demo login.
-    setEmail(v === 'signup' ? '' : DEMO_EMAIL);
-    setPassword(v === 'signup' ? '' : DEMO_PASSWORD);
+    setEmail(v === 'signup' ? '' : demoEmail);
+    setPassword(v === 'signup' ? '' : demoPassword);
   };
 
   return (

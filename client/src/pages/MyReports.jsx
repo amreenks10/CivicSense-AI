@@ -75,6 +75,17 @@ function MyReportsList({ onNavigate }) {
   const [filter, setFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [confirmId, setConfirmId] = useState(null);
+  const [removeError, setRemoveError] = useState(null);
+
+  const remove = async (id) => {
+    setRemoveError(null);
+    try {
+      await removeMyReport(id);
+      setConfirmId(null);
+    } catch {
+      setRemoveError('Couldn’t remove the report — the server isn’t reachable. Please try again.');
+    }
+  };
 
   useEffect(() => onMyReportsChange(() => setReports(getMyReports())), []);
 
@@ -162,6 +173,9 @@ function MyReportsList({ onNavigate }) {
             ))}
           </div>
 
+          {removeError && (
+            <p role="alert" style={{ color: '#b42318', fontSize: '0.85rem', marginBottom: '0.75rem' }}>{removeError}</p>
+          )}
           {visible.length === 0 ? (
             <p style={{ color: 'var(--text-muted)', padding: '2rem 0' }}>Nothing in this list right now.</p>
           ) : (
@@ -173,7 +187,7 @@ function MyReportsList({ onNavigate }) {
                   confirming={confirmId === r.id}
                   onAskRemove={() => setConfirmId(r.id)}
                   onCancelRemove={() => setConfirmId(null)}
-                  onRemove={() => { removeMyReport(r.id); setConfirmId(null); }}
+                  onRemove={() => remove(r.id)}
                 />
               ))}
             </ul>
@@ -319,7 +333,7 @@ function ReportRow({ report: r, confirming, onAskRemove, onCancelRemove, onRemov
 
         {confirming ? (
           <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Remove from list?</span>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Remove this report?</span>
             <button className="btn-ghost" style={{ padding: '0.3rem 0.55rem', fontSize: '0.78rem' }} onClick={onCancelRemove}>Cancel</button>
             <button className="btn-secondary" style={{ padding: '0.3rem 0.55rem', fontSize: '0.78rem', color: '#b42318' }} onClick={onRemove}>Remove</button>
           </div>
